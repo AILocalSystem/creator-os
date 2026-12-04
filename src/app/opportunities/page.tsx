@@ -2,7 +2,10 @@ import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { computeAudienceDemands, type AudienceDemand } from "@/lib/demand/compute-audience-demand";
+import { getAuthorDisplay } from "@/lib/display";
 import { RecommendationsPanel } from "@/app/opportunities/recommendations-panel";
+
+export const dynamic = "force-dynamic";
 
 // ponytail: read-only, evidence-first view (spec §13/§19) — every opportunity
 // shows its component scores separately (never one opaque number) and its
@@ -145,7 +148,7 @@ function AudienceDemandCard({ demand }: { demand: AudienceDemand }) {
             {demand.representativeComments.map((c) => (
               <div key={c.interactionId} className="text-sm flex gap-2">
                 <Badge variant="outline" className="shrink-0">
-                  {c.authorUsername ?? "unknown"}
+                  {getAuthorDisplay({ authorUsername: c.authorUsername })}
                 </Badge>
                 <span className="truncate">{c.text}</span>
               </div>

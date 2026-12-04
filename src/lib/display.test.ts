@@ -1,0 +1,100 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { db } from "@/lib/db";
+import { createFixture } from "@/test-utils/fixture";
+import { buildCommentSearchWhere, getAuthorDisplay, getContentTitle } from "./display";
+
+test("getContentTitle prefers title, falls back to normalized caption, then fallback", () => {
+  assert.equal(
+    getContentTitle({ title: "YouTube Title", caption: "Ignored caption" }),
+    "YouTube Title"
+  );
+  assert.equal(
+    getContentTitle({ title: null, caption: "First line\n\nSecond line   here" }),
+    "First line Second line here"
+  );
+  assert.equal(
+    getContentTitle({ title: "   ", caption: "   " }, { fallback: "unknown content" }),
+    "unknown content"
+  );
+  assert.equal(getContentTitle(null, { fallback: "-" }), "-");
+});
+
+test("getContentTitle truncates long captions cleanly", () => {
+  const longCaption = "A".repeat(120);
+  const result = getContentTitle({ title: null, caption: longCaption }, { maxLength: 20 });
+  assert.equal(result.length, 20);
+  assert.ok(result.endsWith("…"));
+});
+
+test("getAuthorDisplay prefers authorName, falls back to @authorUsername, then unknown", () => {
+  assert.equal(
+    getAuthorDisplay({ authorName: "Jane Doe", authorUsername: "janedoe" }),
+    "Jane Doe"
+  );
+  assert.equal(
+    getAuthorDisplay({ authorName: null, authorUsername: "ig_handle" }),
+    "@ig_handle"
+  );
+  assert.equal(
+    getAuthorDisplay({ authorName: "  ", authorUsername: "@already_prefixed" }),
+    "@already_prefixed"
+  );
+  assert.equal(getAuthorDisplay({ authorName: null, authorUsername: null }), "unknown");
+  assert.equal(getAuthorDisplay(null), "unknown");
+});
+
+test("buildCommentSearchWhere builds text, authorName, and authorUsername OR clauses", () => {
+  const where = buildCommentSearchWhere({ platform: "instagram", q: "@alice" });
+  assert.equal(where.platform, "instagram");
+  assert.deepEqual(where.OR, [
+    { text: { contains: "@alice" } },
+    { authorName: { contains: "@alice" } },
+    { authorUsername: { contains: "@alice" } },
+    { authorUsername: { contains: "alice" } },
+  ]);
+
+  assert.deepEqual(buildCommentSearchWhere({ platform: "", q: "   " }), {});
+});
+
+test("buildCommentSearchWhere matches real IG interactions by text, authorName, and authorUsername", async () => {
+  const fixture = await createFixture();
+  const byText = await fixture.createInteraction(`Need pricing_${fixture.tag}`, {
+    authorUsername: "user_one",
+  });
+  const byUsername = await fixture.createInteraction("Great reel!", {
+    authorUsername: `handle_${fixture.tag}`,
+  });
+  const byAuthorName = await db.interaction.create({
+    data: {
+      platform: "youtube",
+      accountId: fixture.account.id,
+      contentId: fixture.content.id,
+      externalId: `test-name-${fixture.tag}`,
+      text: "Nice breakdown",
+      interactionType: "comment",
+      authorName: `DisplayName_${fixture.tag}`,
+      publishedAt: new Date(),
+    },
+  });
+
+  try {
+    const textMatches = await db.interaction.findMany({
+      where: buildCommentSearchWhere({ platform: "instagram", q: `pricing_${fixture.tag}` }),
+    });
+    assert.deepEqual(textMatches.map((m) => m.id), [byText.id]);
+
+    const handleMatches = await db.interaction.findMany({
+      where: buildCommentSearchWhere({ platform: "instagram", q: `@handle_${fixture.tag}` }),
+    });
+    assert.deepEqual(handleMatches.map((m) => m.id), [byUsername.id]);
+
+    const nameMatches = await db.interaction.findMany({
+      where: buildCommentSearchWhere({ q: `DisplayName_${fixture.tag}` }),
+    });
+    assert.deepEqual(nameMatches.map((m) => m.id), [byAuthorName.id]);
+  } finally {
+    await db.interaction.delete({ where: { id: byAuthorName.id } }).catch(() => {});
+    await fixture.cleanup();
+  }
+});

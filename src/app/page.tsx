@@ -1,11 +1,11 @@
 import { db } from "@/lib/db";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { getAuthorDisplay, getContentTitle } from "@/lib/display";
 import Link from "next/link";
 
-// ponytail: opportunity scoring, audience signals, and the action queue
-// (spec §28) depend on the AI analysis engine — Phase 4. This shows the raw
-// counts that already exist so the shell is useful before that lands.
+export const dynamic = "force-dynamic";
+
 export default async function DashboardPage() {
   const [contentCount, commentCount, platformCounts, recentComments] = await Promise.all([
     db.content.count(),
@@ -14,7 +14,7 @@ export default async function DashboardPage() {
     db.interaction.findMany({
       take: 8,
       orderBy: { publishedAt: "desc" },
-      include: { content: { select: { title: true, platform: true } } },
+      include: { content: { select: { title: true, caption: true, platform: true } } },
     }),
   ]);
 
@@ -58,8 +58,8 @@ export default async function DashboardPage() {
             <div key={c.id} className="flex flex-col gap-0.5 border-b pb-2 last:border-0">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">
                 <Badge variant="outline">{c.platform}</Badge>
-                <span>{c.authorName}</span>
-                <span>on {c.content?.title ?? "unknown content"}</span>
+                <span>{getAuthorDisplay(c)}</span>
+                <span>on {getContentTitle(c.content, { fallback: "unknown content" })}</span>
               </div>
               <div className="text-sm">{c.text}</div>
             </div>
@@ -68,11 +68,19 @@ export default async function DashboardPage() {
       </Card>
 
       <p className="text-sm text-muted-foreground">
-        Content opportunities, audience signals, and the action queue appear here once the{" "}
-        <Link href="/comments" className="underline">
-          AI analysis engine
-        </Link>{" "}
-        (Phase 4) is connected. For now, browse raw synced data in Content and Comments.
+        Review prioritized leads and attention items in{" "}
+        <Link href="/today" className="underline">
+          Today
+        </Link>
+        , explore recurring audience demand and video ideas in{" "}
+        <Link href="/opportunities" className="underline">
+          Opportunities
+        </Link>
+        , or manage connected profiles in{" "}
+        <Link href="/accounts" className="underline">
+          Accounts
+        </Link>
+        .
       </p>
     </div>
   );

@@ -1,31 +1,24 @@
+import { Suspense } from "react";
 import { db } from "@/lib/db";
-import type { Prisma } from "@prisma/client";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CommentsFilterBar } from "@/components/comments-filter-bar";
+import { buildCommentSearchWhere, getAuthorDisplay, getContentTitle } from "@/lib/display";
+
+export const dynamic = "force-dynamic";
 
 export default async function CommentsPage(props: PageProps<"/comments">) {
   const searchParams = await props.searchParams;
   const platform = typeof searchParams.platform === "string" ? searchParams.platform : undefined;
   const q = typeof searchParams.q === "string" ? searchParams.q : undefined;
 
-  const where: Prisma.InteractionWhereInput = {
-    ...(platform ? { platform } : {}),
-    ...(q
-      ? {
-          OR: [
-            { text: { contains: q } },
-            { authorName: { contains: q } },
-          ],
-        }
-      : {}),
-  };
+  const where = buildCommentSearchWhere({ platform, q });
 
   const comments = await db.interaction.findMany({
     where,
     orderBy: { publishedAt: "desc" },
     take: 200,
-    include: { content: { select: { title: true } }, analysis: true },
+    include: { content: { select: { title: true, caption: true } }, analysis: true },
   });
 
   return (
@@ -34,7 +27,9 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
         <h1 className="text-2xl font-semibold">Comments Explorer</h1>
         <span className="text-sm text-muted-foreground">{comments.length} shown</span>
       </div>
-      <CommentsFilterBar />
+      <Suspense fallback={<div className="h-9" />}>
+        <CommentsFilterBar />
+      </Suspense>
       <Table>
         <TableHeader>
           <TableRow>
@@ -53,9 +48,9 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
                 <Badge variant="outline">{c.platform}</Badge>
               </TableCell>
               <TableCell className="max-w-40 truncate text-muted-foreground">
-                {c.content?.title ?? "-"}
+                {getContentTitle(c.content, { fallback: "-" })}
               </TableCell>
-              <TableCell className="whitespace-nowrap">{c.authorName}</TableCell>
+              <TableCell className="whitespace-nowrap">{getAuthorDisplay(c)}</TableCell>
               <TableCell className="max-w-md">{c.text}</TableCell>
               <TableCell>
                 {c.analysis ? (

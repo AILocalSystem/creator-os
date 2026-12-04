@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getContentTitle } from "@/lib/display";
+
+export const dynamic = "force-dynamic";
 
 // ponytail: read-only list, no filters/actions yet — this exists to verify
 // Phase 4's lead detection through the UI (spec §22), not as the eventual
@@ -8,7 +11,10 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 export default async function LeadsPage() {
   const leads = await db.lead.findMany({
     orderBy: { score: "desc" },
-    include: { interaction: { select: { text: true, platform: true } }, content: { select: { title: true } } },
+    include: {
+      interaction: { select: { text: true, platform: true } },
+      content: { select: { title: true, caption: true } },
+    },
   });
 
   return (
@@ -36,7 +42,9 @@ export default async function LeadsPage() {
               <TableCell className="text-muted-foreground">{lead.stage}</TableCell>
               <TableCell className="text-muted-foreground">{lead.status}</TableCell>
               <TableCell className="max-w-sm truncate">{lead.interaction?.text ?? "-"}</TableCell>
-              <TableCell className="max-w-40 truncate text-muted-foreground">{lead.content?.title ?? "-"}</TableCell>
+              <TableCell className="max-w-40 truncate text-muted-foreground">
+                {getContentTitle(lead.content, { fallback: "-" })}
+              </TableCell>
               <TableCell className="max-w-sm text-xs text-muted-foreground">
                 {JSON.parse(lead.scoreFactors ?? "[]").join("; ")}
               </TableCell>

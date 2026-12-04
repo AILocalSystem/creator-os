@@ -28,7 +28,40 @@ const envSchema = z.object({
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 
-export const env = envSchema.parse(process.env);
+const TEST_DB_URL = "file:./test.db";
+
+export function isTestEnvironment(): boolean {
+  return (
+    process.env.NODE_ENV === "test" ||
+    Boolean(process.env.NODE_TEST_CONTEXT) ||
+    process.env.CREATOR_OS_TEST_DB === "1" ||
+    process.argv.includes("--test")
+  );
+}
+
+function resolveSqliteFilePath(databaseUrl: string): string {
+  const relativePath = databaseUrl.slice("file:".length);
+  return path.resolve(/* turbopackIgnore: true */ process.cwd(), "prisma", relativePath);
+}
+
+function isDevSqliteUrl(databaseUrl: string): boolean {
+  if (!databaseUrl.startsWith("file:")) return false;
+  return path.basename(resolveSqliteFilePath(databaseUrl)).toLowerCase() === "dev.db";
+}
+
+const rawEnv = isTestEnvironment()
+  ? {
+      ...process.env,
+      DATABASE_URL:
+        !process.env.DATABASE_URL || isDevSqliteUrl(process.env.DATABASE_URL)
+          ? TEST_DB_URL
+          : process.env.DATABASE_URL,
+      TOKEN_ENCRYPTION_KEY:
+        process.env.TOKEN_ENCRYPTION_KEY || "test-encryption-key-not-for-production",
+    }
+  : process.env;
+
+export const env = envSchema.parse(rawEnv);
 
 // Prisma Client resolves relative "file:" SQLite URLs against the generated
 // client's own folder (node_modules/.prisma/client) by default — a known
@@ -37,8 +70,11 @@ export const env = envSchema.parse(process.env);
 // (prisma/). To keep both pointed at the exact same physical file, this
 // mirrors the CLI's convention rather than using cwd directly.
 export function resolveDatabaseUrl(): string {
-  if (!env.DATABASE_URL.startsWith("file:")) return env.DATABASE_URL;
-  const relativePath = env.DATABASE_URL.slice("file:".length);
-  return "file:" + path.resolve(/* turbopackIgnore: true */ process.cwd(), "prisma", relativePath);
+  let databaseUrl = env.DATABASE_URL;
+  if (isTestEnvironment() && isDevSqliteUrl(databaseUrl)) {
+    databaseUrl = TEST_DB_URL;
+  }
+  if (!databaseUrl.startsWith("file:")) return databaseUrl;
+  return "file:" + resolveSqliteFilePath(databaseUrl);
 }
 

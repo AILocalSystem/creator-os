@@ -11,7 +11,7 @@
     "db:migrate": "prisma migrate dev",
     "db:seed": "tsx --env-file=.env prisma/seed.ts",
     "db:analyze": "tsx --env-file=.env scripts/run-analysis.ts",
-    "test": "tsx --test --test-concurrency=1 --env-file=.env src/**/*.test.ts"
+    "test": "tsx scripts/run-tests.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.126.0",

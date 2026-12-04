@@ -1,13 +1,19 @@
 import { randomUUID } from "node:crypto";
+import path from "node:path";
 import { db } from "@/lib/db";
+import { resolveDatabaseUrl } from "@/lib/env";
 
 // Shared by the Phase 4 test files that need real rows (upsert-lead,
-// generate-opportunities, analyze-comment). Runs against the same dev.db as
-// `npm run dev` — deliberately not a separate test database (ladder: that's
-// real setup for a personal project's unit tests); every row is tagged with
-// a random run id and removed in cleanup(), and `npm run db:seed` resets
-// everything from scratch if anything is ever left behind.
+// generate-opportunities, analyze-comment). Runs against the isolated test
+// database (prisma/test.db via `npm test` / `scripts/run-tests.ts`), never
+// `prisma/dev.db`. Every row is still tagged with a random run id and removed
+// in cleanup() so test files don't interfere with one another.
 export async function createFixture() {
+  const resolvedDb = resolveDatabaseUrl();
+  if (path.basename(resolvedDb.replace(/^file:/, "")).toLowerCase() === "dev.db") {
+    throw new Error(`Refusing to run test fixture against dev.db (${resolvedDb}). Run tests via npm test.`);
+  }
+
   const tag = randomUUID().slice(0, 8);
 
   const account = await db.account.create({

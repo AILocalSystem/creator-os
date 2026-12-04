@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { InstagramAccountCard } from "@/components/instagram-account-card";
+import { evaluateAccountConnectionHealth } from "@/lib/instagram/sync-status";
+
+export const dynamic = "force-dynamic";
 
 const ERROR_MESSAGES: Record<string, string> = {
   not_configured: "INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET are not set in .env.",
@@ -14,7 +17,18 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
   const searchParams = await props.searchParams;
   const errorCode = typeof searchParams.error === "string" ? searchParams.error : undefined;
 
-  const accounts = await db.account.findMany({ where: { platform: "instagram" } });
+  const accounts = await db.account.findMany({
+    where: { platform: "instagram" },
+    orderBy: { createdAt: "asc" },
+    include: {
+      syncRuns: {
+        orderBy: { startedAt: "desc" },
+        take: 1,
+      },
+    },
+  });
+
+  const now = new Date();
 
   return (
     <div className="flex flex-col gap-6 max-w-xl">
@@ -37,18 +51,42 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
 
       {accounts.length > 0 && (
         <div className="flex flex-col gap-4">
-          {accounts.map((account) => (
-            <InstagramAccountCard
-              key={account.id}
-              account={{
-                id: account.id,
-                username: account.username,
-                accountType: account.accountType,
-                platformAccountId: account.platformAccountId,
-                status: account.status,
-              }}
-            />
-          ))}
+          {accounts.map((account) => {
+            const health = evaluateAccountConnectionHealth(account, now);
+            const latestRun = account.syncRuns[0] ?? null;
+
+            return (
+              <InstagramAccountCard
+                key={account.id}
+                account={{
+                  id: account.id,
+                  username: account.username,
+                  displayName: account.displayName,
+                  accountType: account.accountType,
+                  platformAccountId: account.platformAccountId,
+                  storedStatus: account.status,
+                  effectiveStatus: health.effectiveStatus,
+                  issue: health.issue,
+                  hasToken: health.hasToken,
+                  canSync: health.canSync,
+                  needsReconnect: health.needsReconnect,
+                  tokenExpiresAt: health.tokenExpiresAt?.toISOString() ?? null,
+                  daysUntilExpiry: health.daysUntilExpiry,
+                  lastSyncRun: latestRun
+                    ? {
+                        id: latestRun.id,
+                        syncType: latestRun.syncType,
+                        status: latestRun.status,
+                        objectsFetched: latestRun.objectsFetched,
+                        errorMessage: latestRun.errorMessage,
+                        startedAt: latestRun.startedAt.toISOString(),
+                        finishedAt: latestRun.finishedAt?.toISOString() ?? null,
+                      }
+                    : null,
+                }}
+              />
+            );
+          })}
           <a href="/api/instagram/connect">
             <Button variant="outline">Connect another Instagram account</Button>
           </a>

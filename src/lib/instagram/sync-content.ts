@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { evaluateAccountConnectionHealth } from "@/lib/instagram/sync-status";
 import { decryptToken } from "@/lib/social/token-crypto";
 import { InstagramProvider } from "@/lib/social/instagram-provider";
-import type { NormalizedContent } from "@/lib/social/provider";
+import { PlatformAuthError, type NormalizedContent } from "@/lib/social/provider";
 
 export interface SyncContentResult {
   synced: number;
@@ -16,6 +17,10 @@ export async function syncInstagramContent(
 ): Promise<SyncContentResult> {
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
   if (!account.accessTokenRef) throw new Error("Account has no stored access token — reconnect Instagram.");
+  const health = evaluateAccountConnectionHealth(account);
+  if (health.isExpired) {
+    throw new PlatformAuthError("Instagram access token has expired — reconnect Instagram.");
+  }
   const accessToken = decryptToken(account.accessTokenRef);
 
   const items = await provider.getContent(accessToken, env.INSTAGRAM_INITIAL_CONTENT_LIMIT);

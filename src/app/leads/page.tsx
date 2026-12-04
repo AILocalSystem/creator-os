@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { getContentTitle } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +11,14 @@ export const dynamic = "force-dynamic";
 // Phase 4's lead detection through the UI (spec §22), not as the eventual
 // lead management screen (spec §22 of the original brief covers that later).
 export default async function LeadsPage() {
+  const scope = await getServerDataScope();
   const leads = await db.lead.findMany({
+    where: {
+      OR: [
+        { interaction: { accountId: { in: scope.scopedAccountIds } } },
+        { content: { accountId: { in: scope.scopedAccountIds } } },
+      ],
+    },
     orderBy: { score: "desc" },
     include: {
       interaction: { select: { text: true, platform: true } },
@@ -19,7 +28,10 @@ export default async function LeadsPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Leads</h1>
+      <div>
+        <WorkspaceScopeBanner />
+        <h1 className="text-2xl font-semibold">Leads</h1>
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -54,7 +66,7 @@ export default async function LeadsPage() {
       </Table>
       {leads.length === 0 && (
         <p className="text-sm text-muted-foreground">
-          No leads yet — run <code>npm run db:analyze</code> against the mock dataset first.
+          No leads yet in this view — sync comments and run analysis first.
         </p>
       )}
     </div>

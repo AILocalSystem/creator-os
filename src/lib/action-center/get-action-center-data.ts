@@ -10,10 +10,23 @@ const TEACHING_INTENTS: LeadIntent[] = ["TEACHING", "TRAINING", "COURSE"];
 // analysis has run yet, business/content/attention are legitimately empty;
 // community can still be non-empty since it only needs raw interaction
 // history, not AI output.
-export async function getActionCenterData() {
+export async function getActionCenterData(options?: { accountIds?: string[] }) {
+  const accountIds = options?.accountIds;
+  const accountFilter = accountIds ? { accountId: { in: accountIds } } : undefined;
+
   const [leads, communityMembers, opportunities, attentionAnalyses, failedRuns] = await Promise.all([
     db.lead.findMany({
-      where: { status: { notIn: ["not_relevant", "closed"] } },
+      where: {
+        status: { notIn: ["not_relevant", "closed"] },
+        ...(accountIds
+          ? {
+              OR: [
+                { interaction: { accountId: { in: accountIds } } },
+                { content: { accountId: { in: accountIds } } },
+              ],
+            }
+          : {}),
+      },
       orderBy: { score: "desc" },
       include: {
         interaction: {
@@ -30,20 +43,32 @@ export async function getActionCenterData() {
       },
     }),
     db.communityMember.findMany({
+      where: accountIds
+        ? { audienceMember: { interactions: { some: { accountId: { in: accountIds } } } } }
+        : undefined,
       include: { audienceMember: true },
       orderBy: { computedAt: "desc" },
     }),
     db.contentOpportunity.findMany({
+      where: accountIds
+        ? { clusters: { some: { members: { some: { interaction: { accountId: { in: accountIds } } } } } } }
+        : undefined,
       orderBy: { totalScore: "desc" },
       take: 10,
       include: {
         clusters: {
-          include: { members: { include: { interaction: { select: { text: true, platform: true } } } } },
+          include: {
+            members: {
+              where: accountIds ? { interaction: { accountId: { in: accountIds } } } : undefined,
+              include: { interaction: { select: { text: true, platform: true } } },
+            },
+          },
         },
       },
     }),
     db.commentAnalysis.findMany({
       where: {
+        ...(accountFilter ? { interaction: accountFilter } : {}),
         OR: [{ requiresHumanReview: true }, { primaryCategory: "NEGATIVE_FEEDBACK" }, { primaryCategory: "TECHNICAL_CORRECTION" }],
       },
       orderBy: { analyzedAt: "desc" },

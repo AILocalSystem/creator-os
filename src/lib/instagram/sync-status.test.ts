@@ -145,15 +145,18 @@ test("returns error when stored status is error and token is valid", () => {
   assert.equal(health.needsReconnect, true);
 });
 
-test("sanitizeSyncErrorMessage redacts query secrets and Bearer tokens", () => {
+test("sanitizeSyncErrorMessage redacts query secrets, API keys, and Bearer tokens", () => {
   const raw =
-    "fetch failed for https://graph.instagram.com/v26.0/me?access_token=secret123&client_secret=abc and Authorization: Bearer tok_xyz_99";
+    "fetch failed for https://graph.instagram.com/v26.0/me?access_token=secret123&client_secret=abc&key=AIzaSyTestKey1234567890 and Authorization: Bearer tok_xyz_99 and sk-ant-secret1234567890";
   const sanitized = sanitizeSyncErrorMessage(raw);
 
   assert.equal(sanitized.includes("secret123"), false);
   assert.equal(sanitized.includes("abc"), false);
   assert.equal(sanitized.includes("tok_xyz_99"), false);
+  assert.equal(sanitized.includes("AIzaSyTestKey1234567890"), false);
+  assert.equal(sanitized.includes("sk-ant-secret1234567890"), false);
   assert.match(sanitized, /access_token=\[REDACTED\]/);
   assert.match(sanitized, /client_secret=\[REDACTED\]/);
+  assert.match(sanitized, /key=\[REDACTED\]/);
   assert.match(sanitized, /Bearer \[REDACTED\]/);
 });

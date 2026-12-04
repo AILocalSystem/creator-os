@@ -1,6 +1,8 @@
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { computeAudienceDemands, type AudienceDemand } from "@/lib/demand/compute-audience-demand";
 import { getAuthorDisplay } from "@/lib/display";
 import { RecommendationsPanel } from "@/app/opportunities/recommendations-panel";
@@ -11,21 +13,38 @@ export const dynamic = "force-dynamic";
 // shows its component scores separately (never one opaque number) and its
 // supporting comments, so a recommendation is never unexplained.
 export default async function OpportunitiesPage() {
+  const scope = await getServerDataScope();
+  const scopedIds = scope.scopedAccountIds;
+  const instagramAccounts = scope.scopedAccounts
+    .filter((a) => a.platform === "instagram")
+    .map((a) => ({ id: a.id, username: a.username }));
+
   const opportunities = await db.contentOpportunity.findMany({
+    where: {
+      clusters: {
+        some: {
+          members: {
+            some: { interaction: { accountId: { in: scopedIds } } },
+          },
+        },
+      },
+    },
     orderBy: { totalScore: "desc" },
     include: {
       clusters: {
         include: {
-          members: { include: { interaction: { select: { text: true, platform: true, authorName: true } } } },
+          members: {
+            where: { interaction: { accountId: { in: scopedIds } } },
+            include: { interaction: { select: { text: true, platform: true, authorName: true } } },
+          },
         },
       },
     },
   });
 
   // Audience Demand Engine (Phase 1): deterministic, account-scoped — run
-  // per connected Instagram account so a real account's demands can never
-  // mix with another account's (mock or otherwise).
-  const instagramAccounts = await db.account.findMany({ where: { platform: "instagram" }, select: { id: true, username: true } });
+  // per scoped Instagram account so a real account's demands can never
+  // mix with demo/mock data.
   const demandsByAccount = await Promise.all(
     instagramAccounts.map(async (account) => ({
       account,
@@ -35,13 +54,15 @@ export default async function OpportunitiesPage() {
 
   return (
     <div className="flex flex-col gap-10">
+      <WorkspaceScopeBanner />
+
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Audience Demand</h1>
         <p className="text-sm text-muted-foreground -mt-4">
           Recurring needs aggregated from already-analyzed comments, per account. Deterministic scoring — no AI ranking yet.
         </p>
         {demandsByAccount.every(({ demands }) => demands.length === 0) && (
-          <p className="text-sm text-muted-foreground">No audience demands yet — analyze some real comments first (npm run db:analyze).</p>
+          <p className="text-sm text-muted-foreground">No audience demands yet — analyze comments in this view first.</p>
         )}
         {demandsByAccount.map(
           ({ account, demands }) =>
@@ -62,7 +83,7 @@ export default async function OpportunitiesPage() {
           3–5 video ideas synthesized from the audience demands above — one Gemini call per account, on demand. Every idea traces back to
           real demand evidence; nothing here is invented.
         </p>
-        {instagramAccounts.length === 0 && <p className="text-sm text-muted-foreground">No Instagram account connected yet.</p>}
+        {instagramAccounts.length === 0 && <p className="text-sm text-muted-foreground">No Instagram account in this view yet.</p>}
         {instagramAccounts.map((account) => (
           <RecommendationsPanel key={account.id} accountId={account.id} accountUsername={account.username} />
         ))}
@@ -72,7 +93,7 @@ export default async function OpportunitiesPage() {
         <h1 className="text-2xl font-semibold">Content Opportunities</h1>
         {opportunities.length === 0 && (
           <p className="text-sm text-muted-foreground">
-            No opportunities yet — run <code>npm run db:analyze</code> against the mock dataset first.
+            No opportunities yet in this view — analyze comments first.
           </p>
         )}
         {opportunities.map((opp) => {

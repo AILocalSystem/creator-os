@@ -50,6 +50,7 @@ export function getAuthorDisplay(
 export function buildCommentSearchWhere(filters: {
   platform?: string;
   q?: string;
+  accountIds?: string[];
 }): Prisma.InteractionWhereInput {
   const platform = normalizeText(filters.platform);
   const query = normalizeText(filters.q);
@@ -67,6 +68,7 @@ export function buildCommentSearchWhere(filters: {
     : [];
 
   return {
+    ...(filters.accountIds ? { accountId: { in: filters.accountIds } } : {}),
     ...(platform ? { platform } : {}),
     ...(orClauses.length > 0 ? { OR: orClauses } : {}),
   };

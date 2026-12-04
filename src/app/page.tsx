@@ -1,17 +1,24 @@
-import { db } from "@/lib/db";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { getAuthorDisplay, getContentTitle } from "@/lib/display";
 import Link from "next/link";
+import { db } from "@/lib/db";
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
+import { getAuthorDisplay, getContentTitle } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
+  const scope = await getServerDataScope();
+  const accountIds = scope.scopedAccountIds;
+  const accountWhere = { accountId: { in: accountIds } };
+
   const [contentCount, commentCount, platformCounts, recentComments] = await Promise.all([
-    db.content.count(),
-    db.interaction.count(),
-    db.interaction.groupBy({ by: ["platform"], _count: { _all: true } }),
+    db.content.count({ where: accountWhere }),
+    db.interaction.count({ where: accountWhere }),
+    db.interaction.groupBy({ by: ["platform"], where: accountWhere, _count: { _all: true } }),
     db.interaction.findMany({
+      where: accountWhere,
       take: 8,
       orderBy: { publishedAt: "desc" },
       include: { content: { select: { title: true, caption: true, platform: true } } },
@@ -20,7 +27,10 @@ export default async function DashboardPage() {
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Dashboard</h1>
+      <div>
+        <WorkspaceScopeBanner />
+        <h1 className="text-2xl font-semibold">Dashboard</h1>
+      </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <Card>
@@ -54,6 +64,9 @@ export default async function DashboardPage() {
           <CardTitle>Recent Comments</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
+          {recentComments.length === 0 && (
+            <p className="text-sm text-muted-foreground">No comments synced in this view yet.</p>
+          )}
           {recentComments.map((c) => (
             <div key={c.id} className="flex flex-col gap-0.5 border-b pb-2 last:border-0">
               <div className="flex items-center gap-2 text-xs text-muted-foreground">

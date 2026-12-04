@@ -4,6 +4,7 @@ import { useState, useTransition } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
 import { syncInstagram, disconnectInstagram, type SyncOutcome } from "@/app/accounts/actions";
 import type { ConnectionIssue, EffectiveAccountStatus } from "@/lib/instagram/sync-status";
 
@@ -23,6 +24,7 @@ export interface SerializedInstagramAccount {
   displayName: string | null;
   accountType: string | null;
   platformAccountId: string;
+  isDemo: boolean;
   storedStatus: string;
   effectiveStatus: EffectiveAccountStatus;
   issue: ConnectionIssue;
@@ -31,7 +33,9 @@ export interface SerializedInstagramAccount {
   needsReconnect: boolean;
   tokenExpiresAt: string | null;
   daysUntilExpiry: number | null;
+  unanalyzedCount: number;
   lastSyncRun: SerializedSyncRun | null;
+  lastAnalysisRun: SerializedSyncRun | null;
 }
 
 const STATUS_BADGE_CONFIG: Record<
@@ -66,6 +70,14 @@ function formatUtcTimestamp(iso: string): string {
 }
 
 function renderStatusNotice(account: SerializedInstagramAccount) {
+  if (account.isDemo) {
+    return (
+      <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
+        Seeded demo account for exploring Creator OS workflows. Live Instagram sync and AI batch runs are disabled on demo accounts.
+      </div>
+    );
+  }
+
   const expiryText = account.tokenExpiresAt ? formatUtcTimestamp(account.tokenExpiresAt) : null;
 
   if (account.effectiveStatus === "expired") {
@@ -116,6 +128,16 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
 
 function renderSyncRunBadge(status: string) {
   if (status === "success") return <Badge variant="secondary">Success</Badge>;
+  if (status === "partial") {
+    return (
+      <Badge
+        variant="outline"
+        className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+      >
+        Partial
+      </Badge>
+    );
+  }
   if (status === "error") return <Badge variant="destructive">Failed</Badge>;
   return <Badge variant="outline">Running</Badge>;
 }
@@ -129,59 +151,115 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
     <Card>
       <CardHeader className="flex flex-row items-center justify-between gap-2">
         <div className="flex flex-col">
-          <CardTitle>@{account.username}</CardTitle>
+          <div className="flex items-center gap-2">
+            <CardTitle>@{account.username}</CardTitle>
+            {account.isDemo ? (
+              <Badge variant="outline">Demo (Seeded)</Badge>
+            ) : (
+              <Badge variant="outline">Real Account</Badge>
+            )}
+          </div>
           {account.displayName && (
             <span className="text-xs text-muted-foreground">{account.displayName}</span>
           )}
         </div>
-        <Badge variant={badge.variant} className={badge.className}>
-          {badge.label}
-        </Badge>
+        {!account.isDemo && (
+          <Badge variant={badge.variant} className={badge.className}>
+            {badge.label}
+          </Badge>
+        )}
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="text-sm text-muted-foreground flex flex-col gap-0.5">
           <span>Account type: {account.accountType ?? "unknown"}</span>
           <span>Account ID: {account.platformAccountId}</span>
-          {account.tokenExpiresAt && account.effectiveStatus === "connected" && (
+          {!account.isDemo && account.tokenExpiresAt && account.effectiveStatus === "connected" && (
             <span>Token valid until: {formatUtcTimestamp(account.tokenExpiresAt)}</span>
           )}
         </div>
 
         {renderStatusNotice(account)}
 
-        <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
-          <div className="flex items-center justify-between gap-2">
-            <span className="font-medium text-foreground">Last sync</span>
-            {account.lastSyncRun ? renderSyncRunBadge(account.lastSyncRun.status) : null}
-          </div>
-          {account.lastSyncRun ? (
-            <>
-              <span className="text-muted-foreground">
-                {formatUtcTimestamp(account.lastSyncRun.finishedAt ?? account.lastSyncRun.startedAt)}
-              </span>
-              {account.lastSyncRun.status === "success" && (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Last sync</span>
+              {account.lastSyncRun ? renderSyncRunBadge(account.lastSyncRun.status) : null}
+            </div>
+            {account.lastSyncRun ? (
+              <>
                 <span className="text-muted-foreground">
-                  {account.lastSyncRun.objectsFetched} object
-                  {account.lastSyncRun.objectsFetched === 1 ? "" : "s"} fetched
+                  {formatUtcTimestamp(account.lastSyncRun.finishedAt ?? account.lastSyncRun.startedAt)}
                 </span>
-              )}
-              {account.lastSyncRun.status === "error" && account.lastSyncRun.errorMessage && (
-                <span className="text-destructive">{account.lastSyncRun.errorMessage}</span>
-              )}
-            </>
-          ) : (
-            <span className="text-muted-foreground">No sync runs recorded yet.</span>
-          )}
+                {account.lastSyncRun.status === "success" && (
+                  <span className="text-muted-foreground">
+                    {account.lastSyncRun.objectsFetched} object
+                    {account.lastSyncRun.objectsFetched === 1 ? "" : "s"} fetched
+                  </span>
+                )}
+                {account.lastSyncRun.status === "error" && account.lastSyncRun.errorMessage && (
+                  <span className="text-destructive">{account.lastSyncRun.errorMessage}</span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground">No sync runs recorded yet.</span>
+            )}
+          </div>
+
+          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Last AI analysis</span>
+              {account.lastAnalysisRun ? renderSyncRunBadge(account.lastAnalysisRun.status) : null}
+            </div>
+            {account.lastAnalysisRun ? (
+              <>
+                <span className="text-muted-foreground">
+                  {formatUtcTimestamp(
+                    account.lastAnalysisRun.finishedAt ?? account.lastAnalysisRun.startedAt
+                  )}
+                </span>
+                <span className="text-muted-foreground">
+                  {account.lastAnalysisRun.objectsFetched} comment
+                  {account.lastAnalysisRun.objectsFetched === 1 ? "" : "s"} analyzed
+                </span>
+                {account.lastAnalysisRun.errorMessage && (
+                  <span
+                    className={
+                      account.lastAnalysisRun.status === "partial"
+                        ? "text-amber-700 dark:text-amber-400"
+                        : "text-destructive"
+                    }
+                  >
+                    {account.lastAnalysisRun.errorMessage}
+                  </span>
+                )}
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                {account.unanalyzedCount > 0
+                  ? `${account.unanalyzedCount} unanalyzed comments waiting.`
+                  : "No in-app analysis runs recorded yet."}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
+            variant="outline"
             disabled={pending || !account.canSync}
             onClick={() => startTransition(async () => setResult(await syncInstagram(account.id)))}
           >
             {pending ? "Syncing..." : "Sync Instagram"}
           </Button>
+          {!account.isDemo && (
+            <AnalyzeCommentsTrigger
+              accountId={account.id}
+              username={account.username}
+              initialUnanalyzedCount={account.unanalyzedCount}
+            />
+          )}
           {account.needsReconnect && (
             <a href="/api/instagram/connect">
               <Button
@@ -196,19 +274,21 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               </Button>
             </a>
           )}
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={pending || (account.storedStatus === "disconnected" && !account.hasToken)}
-            onClick={() =>
-              startTransition(async () => {
-                setResult(null);
-                await disconnectInstagram(account.id);
-              })
-            }
-          >
-            Disconnect
-          </Button>
+          {!account.isDemo && (
+            <Button
+              size="sm"
+              variant="ghost"
+              disabled={pending || (account.storedStatus === "disconnected" && !account.hasToken)}
+              onClick={() =>
+                startTransition(async () => {
+                  setResult(null);
+                  await disconnectInstagram(account.id);
+                })
+              }
+            >
+              Disconnect
+            </Button>
+          )}
         </div>
 
         {result && (

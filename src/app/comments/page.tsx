@@ -3,16 +3,22 @@ import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CommentsFilterBar } from "@/components/comments-filter-bar";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { buildCommentSearchWhere, getAuthorDisplay, getContentTitle } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
 export default async function CommentsPage(props: PageProps<"/comments">) {
-  const searchParams = await props.searchParams;
+  const [searchParams, scope] = await Promise.all([props.searchParams, getServerDataScope()]);
   const platform = typeof searchParams.platform === "string" ? searchParams.platform : undefined;
   const q = typeof searchParams.q === "string" ? searchParams.q : undefined;
 
-  const where = buildCommentSearchWhere({ platform, q });
+  const where = buildCommentSearchWhere({
+    platform,
+    q,
+    accountIds: scope.scopedAccountIds,
+  });
 
   const comments = await db.interaction.findMany({
     where,
@@ -23,9 +29,12 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between">
-        <h1 className="text-2xl font-semibold">Comments Explorer</h1>
-        <span className="text-sm text-muted-foreground">{comments.length} shown</span>
+      <div>
+        <WorkspaceScopeBanner />
+        <div className="flex items-center justify-between">
+          <h1 className="text-2xl font-semibold">Comments Explorer</h1>
+          <span className="text-sm text-muted-foreground">{comments.length} shown</span>
+        </div>
       </div>
       <Suspense fallback={<div className="h-9" />}>
         <CommentsFilterBar />

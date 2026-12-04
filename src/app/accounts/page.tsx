@@ -1,6 +1,10 @@
 import { db } from "@/lib/db";
 import { Button } from "@/components/ui/button";
 import { InstagramAccountCard } from "@/components/instagram-account-card";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { isDemoAccount } from "@/lib/accounts/account-mode";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
+import { getAccountAnalysisCounts } from "@/lib/ai/run-analysis-batch";
 import { evaluateAccountConnectionHealth } from "@/lib/instagram/sync-status";
 
 export const dynamic = "force-dynamic";
@@ -17,21 +21,45 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
   const searchParams = await props.searchParams;
   const errorCode = typeof searchParams.error === "string" ? searchParams.error : undefined;
 
-  const accounts = await db.account.findMany({
-    where: { platform: "instagram" },
-    orderBy: { createdAt: "asc" },
-    include: {
-      syncRuns: {
-        orderBy: { startedAt: "desc" },
-        take: 1,
-      },
-    },
-  });
+  const scope = await getServerDataScope();
+  const instagramAccounts = scope.scopedAccounts.filter((a) => a.platform === "instagram");
+  const accountIds = instagramAccounts.map((a) => a.id);
+
+  const [syncRuns, analysisRuns, analysisCountsList] = await Promise.all([
+    accountIds.length > 0
+      ? db.syncRun.findMany({
+          where: { accountId: { in: accountIds }, syncType: { not: "analysis" } },
+          orderBy: { startedAt: "desc" },
+        })
+      : Promise.resolve([]),
+    accountIds.length > 0
+      ? db.syncRun.findMany({
+          where: { accountId: { in: accountIds }, syncType: "analysis" },
+          orderBy: { startedAt: "desc" },
+        })
+      : Promise.resolve([]),
+    Promise.all(instagramAccounts.map((a) => getAccountAnalysisCounts(a.id))),
+  ]);
+
+  const latestSyncByAccount = new Map<string, (typeof syncRuns)[number]>();
+  for (const run of syncRuns) {
+    if (!latestSyncByAccount.has(run.accountId)) latestSyncByAccount.set(run.accountId, run);
+  }
+
+  const latestAnalysisByAccount = new Map<string, (typeof analysisRuns)[number]>();
+  for (const run of analysisRuns) {
+    if (!latestAnalysisByAccount.has(run.accountId)) latestAnalysisByAccount.set(run.accountId, run);
+  }
+
+  const countsByAccount = new Map(
+    analysisCountsList.filter((c): c is NonNullable<typeof c> => Boolean(c)).map((c) => [c.accountId, c])
+  );
 
   const now = new Date();
 
   return (
-    <div className="flex flex-col gap-6 max-w-xl">
+    <div className="flex flex-col gap-6 max-w-2xl">
+      <WorkspaceScopeBanner />
       <h1 className="text-2xl font-semibold">Accounts</h1>
 
       {errorCode && (
@@ -40,20 +68,29 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
         </div>
       )}
 
-      {accounts.length === 0 && (
+      {instagramAccounts.length === 0 && (
         <div className="flex flex-col gap-3">
-          <p className="text-sm text-muted-foreground">No Instagram account connected yet.</p>
-          <a href="/api/instagram/connect">
-            <Button>Connect Instagram</Button>
-          </a>
+          <p className="text-sm text-muted-foreground">
+            {scope.mode === "demo"
+              ? "No seeded demo Instagram accounts found."
+              : "No real Instagram account connected yet."}
+          </p>
+          {scope.mode === "real" && (
+            <a href="/api/instagram/connect">
+              <Button>Connect Instagram</Button>
+            </a>
+          )}
         </div>
       )}
 
-      {accounts.length > 0 && (
+      {instagramAccounts.length > 0 && (
         <div className="flex flex-col gap-4">
-          {accounts.map((account) => {
+          {instagramAccounts.map((account) => {
+            const isDemo = isDemoAccount(account);
             const health = evaluateAccountConnectionHealth(account, now);
-            const latestRun = account.syncRuns[0] ?? null;
+            const latestSync = latestSyncByAccount.get(account.id) ?? null;
+            const latestAnalysis = latestAnalysisByAccount.get(account.id) ?? null;
+            const counts = countsByAccount.get(account.id);
 
             return (
               <InstagramAccountCard
@@ -64,32 +101,47 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
                   displayName: account.displayName,
                   accountType: account.accountType,
                   platformAccountId: account.platformAccountId,
+                  isDemo,
                   storedStatus: account.status,
-                  effectiveStatus: health.effectiveStatus,
-                  issue: health.issue,
+                  effectiveStatus: isDemo ? "connected" : health.effectiveStatus,
+                  issue: isDemo ? null : health.issue,
                   hasToken: health.hasToken,
-                  canSync: health.canSync,
-                  needsReconnect: health.needsReconnect,
+                  canSync: !isDemo && health.canSync,
+                  needsReconnect: !isDemo && health.needsReconnect,
                   tokenExpiresAt: health.tokenExpiresAt?.toISOString() ?? null,
                   daysUntilExpiry: health.daysUntilExpiry,
-                  lastSyncRun: latestRun
+                  unanalyzedCount: counts?.unanalyzedEligibleCount ?? 0,
+                  lastSyncRun: latestSync
                     ? {
-                        id: latestRun.id,
-                        syncType: latestRun.syncType,
-                        status: latestRun.status,
-                        objectsFetched: latestRun.objectsFetched,
-                        errorMessage: latestRun.errorMessage,
-                        startedAt: latestRun.startedAt.toISOString(),
-                        finishedAt: latestRun.finishedAt?.toISOString() ?? null,
+                        id: latestSync.id,
+                        syncType: latestSync.syncType,
+                        status: latestSync.status,
+                        objectsFetched: latestSync.objectsFetched,
+                        errorMessage: latestSync.errorMessage,
+                        startedAt: latestSync.startedAt.toISOString(),
+                        finishedAt: latestSync.finishedAt?.toISOString() ?? null,
+                      }
+                    : null,
+                  lastAnalysisRun: latestAnalysis
+                    ? {
+                        id: latestAnalysis.id,
+                        syncType: latestAnalysis.syncType,
+                        status: latestAnalysis.status,
+                        objectsFetched: latestAnalysis.objectsFetched,
+                        errorMessage: latestAnalysis.errorMessage,
+                        startedAt: latestAnalysis.startedAt.toISOString(),
+                        finishedAt: latestAnalysis.finishedAt?.toISOString() ?? null,
                       }
                     : null,
                 }}
               />
             );
           })}
-          <a href="/api/instagram/connect">
-            <Button variant="outline">Connect another Instagram account</Button>
-          </a>
+          {scope.mode === "real" && (
+            <a href="/api/instagram/connect">
+              <Button variant="outline">Connect another Instagram account</Button>
+            </a>
+          )}
         </div>
       )}
     </div>

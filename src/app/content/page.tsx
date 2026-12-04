@@ -1,19 +1,26 @@
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { getContentTitle } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
 export default async function ContentPage() {
+  const scope = await getServerDataScope();
   const content = await db.content.findMany({
+    where: { accountId: { in: scope.scopedAccountIds } },
     orderBy: { publishedAt: "desc" },
     include: { _count: { select: { interactions: true } } },
   });
 
   return (
     <div className="flex flex-col gap-6">
-      <h1 className="text-2xl font-semibold">Content Library</h1>
+      <div>
+        <WorkspaceScopeBanner />
+        <h1 className="text-2xl font-semibold">Content Library</h1>
+      </div>
       <Table>
         <TableHeader>
           <TableRow>
@@ -40,6 +47,9 @@ export default async function ContentPage() {
           ))}
         </TableBody>
       </Table>
+      {content.length === 0 && (
+        <p className="text-sm text-muted-foreground">No content found in this view.</p>
+      )}
     </div>
   );
 }

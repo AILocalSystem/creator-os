@@ -2,6 +2,10 @@ import { getActionCenterData } from "@/lib/action-center/get-action-center-data"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LeadCard } from "@/components/lead-card";
+import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
+import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
+import { getServerDataScope } from "@/lib/accounts/server-scope";
+import { getAccountAnalysisCounts } from "@/lib/ai/run-analysis-batch";
 import { getAuthorDisplay } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
@@ -9,17 +13,38 @@ export const dynamic = "force-dynamic";
 // Primary actionable dashboard (spec §9-17 of Phase 4.5). Every number here
 // comes from getActionCenterData() querying real tables — nothing hard-coded.
 export default async function TodayPage() {
-  const { business, community, content, attention, counts } = await getActionCenterData();
+  const scope = await getServerDataScope();
+  const realInstagram =
+    scope.mode === "real"
+      ? scope.scopedAccounts.find((a) => a.platform === "instagram") ?? null
+      : null;
+
+  const [{ business, community, content, attention, counts }, analysisCounts] = await Promise.all([
+    getActionCenterData({ accountIds: scope.scopedAccountIds }),
+    realInstagram ? getAccountAnalysisCounts(realInstagram.id) : Promise.resolve(null),
+  ]);
 
   return (
     <div className="flex flex-col gap-8">
       <div>
-        <h1 className="text-2xl font-semibold">Today</h1>
-        <p className="text-sm text-muted-foreground">
-          {counts.business} potential clients · {counts.teaching} teaching inquiries · {counts.webinar} webinar inquiries ·{" "}
-          {counts.meaningfulCommunity} meaningful community members · {counts.contentOpportunities} strong content opportunities ·{" "}
-          {attention.length} items need attention
-        </p>
+        <WorkspaceScopeBanner />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-2xl font-semibold">Today</h1>
+            <p className="text-sm text-muted-foreground">
+              {counts.business} potential clients · {counts.teaching} teaching inquiries · {counts.webinar} webinar inquiries ·{" "}
+              {counts.meaningfulCommunity} meaningful community members · {counts.contentOpportunities} strong content opportunities ·{" "}
+              {attention.length} items need attention
+            </p>
+          </div>
+          {realInstagram && (
+            <AnalyzeCommentsTrigger
+              accountId={realInstagram.id}
+              username={realInstagram.username}
+              initialUnanalyzedCount={analysisCounts?.unanalyzedEligibleCount ?? 0}
+            />
+          )}
+        </div>
       </div>
 
       <section className="flex flex-col gap-3">

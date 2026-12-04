@@ -161,11 +161,12 @@ export function evaluateAccountConnectionHealth(
 }
 
 /**
- * Redacts query-string secrets and Bearer tokens before writing sync errors
- * to logs, SyncRun rows, or UI outcomes.
+ * Redacts query-string secrets, API keys, and Bearer tokens before writing sync
+ * or AI analysis errors to logs, SyncRun rows, or UI outcomes.
  */
 export function sanitizeSyncErrorMessage(message: string): string {
   return message
-    .replace(/(client_secret|access_token|code)=[^&\s"']+/gi, "$1=[REDACTED]")
-    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]");
+    .replace(/(client_secret|access_token|code|api_key|key)=[^&\s"']+/gi, "$1=[REDACTED]")
+    .replace(/Bearer\s+[A-Za-z0-9._-]+/gi, "Bearer [REDACTED]")
+    .replace(/\b(sk-[A-Za-z0-9_-]{12,}|AIza[A-Za-z0-9_-]{12,}|AQ\.[A-Za-z0-9_-]{12,})\b/g, "[REDACTED_KEY]");
 }

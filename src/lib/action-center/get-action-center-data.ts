@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { getAuthorDisplay, getContentTitle } from "@/lib/display";
 import { recommendedAction } from "@/lib/leads/recommended-action";
 import type { LeadIntent } from "@/lib/enums";
 
@@ -15,8 +16,17 @@ export async function getActionCenterData() {
       where: { status: { notIn: ["not_relevant", "closed"] } },
       orderBy: { score: "desc" },
       include: {
-        interaction: { select: { id: true, text: true, platform: true, authorName: true, analysis: { select: { confidence: true } } } },
-        content: { select: { title: true } },
+        interaction: {
+          select: {
+            id: true,
+            text: true,
+            platform: true,
+            authorName: true,
+            authorUsername: true,
+            analysis: { select: { confidence: true } },
+          },
+        },
+        content: { select: { title: true, caption: true } },
       },
     }),
     db.communityMember.findMany({
@@ -38,7 +48,7 @@ export async function getActionCenterData() {
       },
       orderBy: { analyzedAt: "desc" },
       take: 25,
-      include: { interaction: { select: { text: true, platform: true, authorName: true } } },
+      include: { interaction: { select: { text: true, platform: true, authorName: true, authorUsername: true } } },
     }),
     db.systemLog.findMany({
       where: { category: "ai", level: "error" },
@@ -50,8 +60,8 @@ export async function getActionCenterData() {
   const business = leads.map((lead) => ({
     id: lead.id,
     platform: lead.platform,
-    author: lead.interaction?.authorName ?? null,
-    contentTitle: lead.content?.title ?? null,
+    author: lead.interaction ? getAuthorDisplay(lead.interaction) : null,
+    contentTitle: lead.content ? getContentTitle(lead.content, { fallback: "" }) || null : null,
     commentText: lead.interaction?.text ?? null,
     intent: lead.intent as LeadIntent | null,
     stage: lead.stage,
@@ -89,7 +99,7 @@ export async function getActionCenterData() {
       reason: a.requiresHumanReview ? "Low confidence / needs review" : a.primaryCategory === "NEGATIVE_FEEDBACK" ? "Negative feedback" : "Technical correction",
       text: a.interaction.text,
       platform: a.interaction.platform,
-      author: a.interaction.authorName,
+      author: getAuthorDisplay(a.interaction),
       confidence: a.confidence,
     })),
     ...failedRuns.map((log) => ({

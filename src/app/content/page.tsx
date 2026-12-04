@@ -1,6 +1,9 @@
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
+import { getContentTitle } from "@/lib/display";
+
+export const dynamic = "force-dynamic";
 
 export default async function ContentPage() {
   const content = await db.content.findMany({
@@ -28,7 +31,7 @@ export default async function ContentPage() {
                 <Badge variant="outline">{c.platform}</Badge>
               </TableCell>
               <TableCell className="text-muted-foreground">{c.contentType}</TableCell>
-              <TableCell className="max-w-md truncate">{c.title}</TableCell>
+              <TableCell className="max-w-md truncate">{getContentTitle(c)}</TableCell>
               <TableCell className="text-muted-foreground">
                 {c.publishedAt?.toISOString().slice(0, 10)}
               </TableCell>

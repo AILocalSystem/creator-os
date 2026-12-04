@@ -2,6 +2,9 @@ import { getActionCenterData } from "@/lib/action-center/get-action-center-data"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { LeadCard } from "@/components/lead-card";
+import { getAuthorDisplay } from "@/lib/display";
+
+export const dynamic = "force-dynamic";
 
 // Primary actionable dashboard (spec §9-17 of Phase 4.5). Every number here
 // comes from getActionCenterData() querying real tables — nothing hard-coded.
@@ -34,7 +37,7 @@ export default async function TodayPage() {
           {community.map((c) => (
             <Card key={c.id}>
               <CardHeader className="flex flex-row items-center justify-between">
-                <CardTitle className="text-sm">@{c.username}</CardTitle>
+                <CardTitle className="text-sm">{getAuthorDisplay({ authorUsername: c.username })}</CardTitle>
                 <Badge variant="secondary">{c.state}</Badge>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground flex flex-col gap-0.5">

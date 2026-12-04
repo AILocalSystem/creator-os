@@ -1,11 +1,37 @@
+import fs from "node:fs";
 import path from "node:path";
 import type { NextConfig } from "next";
+
+function resolveTurbopackRoot(): string {
+  const projectDir = fs.realpathSync(path.join(__dirname));
+  const nodeModulesPath = path.join(projectDir, "node_modules");
+  if (!fs.existsSync(nodeModulesPath)) return projectDir;
+
+  const realNodeModules = fs.realpathSync(nodeModulesPath);
+  const rel = path.relative(projectDir, realNodeModules);
+  if (!rel.startsWith("..") && !path.isAbsolute(rel)) {
+    return projectDir;
+  }
+
+  // Git worktrees symlink node_modules to the main checkout; Turbopack rejects
+  // symlinks that escape turbopack.root, so widen root to their common ancestor.
+  let ancestor = projectDir;
+  while (true) {
+    const relFromAncestor = path.relative(ancestor, realNodeModules);
+    if (!relFromAncestor.startsWith("..") && !path.isAbsolute(relFromAncestor)) {
+      return ancestor;
+    }
+    const parent = path.dirname(ancestor);
+    if (parent === ancestor) return projectDir;
+    ancestor = parent;
+  }
+}
 
 const nextConfig: NextConfig = {
   // A stray package-lock.json in a parent folder on this machine otherwise
   // confuses Turbopack's root-detection heuristic.
   turbopack: {
-    root: path.join(__dirname),
+    root: resolveTurbopackRoot(),
   },
   // Lets the ngrok tunnel used for local Instagram OAuth testing request
   // dev-only assets/endpoints. Dev-only setting — has no effect on production.

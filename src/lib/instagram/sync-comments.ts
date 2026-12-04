@@ -1,8 +1,9 @@
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
+import { evaluateAccountConnectionHealth } from "@/lib/instagram/sync-status";
 import { decryptToken } from "@/lib/social/token-crypto";
 import { InstagramProvider } from "@/lib/social/instagram-provider";
-import type { NormalizedComment } from "@/lib/social/provider";
+import { PlatformAuthError, type NormalizedComment } from "@/lib/social/provider";
 
 export interface SyncCommentsResult {
   synced: number;
@@ -18,6 +19,10 @@ export async function syncInstagramComments(
 ): Promise<SyncCommentsResult> {
   const account = await db.account.findUniqueOrThrow({ where: { id: accountId } });
   if (!account.accessTokenRef) throw new Error("Account has no stored access token — reconnect Instagram.");
+  const health = evaluateAccountConnectionHealth(account);
+  if (health.isExpired) {
+    throw new PlatformAuthError("Instagram access token has expired — reconnect Instagram.");
+  }
   const accessToken = decryptToken(account.accessTokenRef);
 
   const contentRows = await db.content.findMany({ where: { accountId, platform: "instagram" } });

@@ -1,4 +1,8 @@
 import { db } from "@/lib/db";
+import {
+  isCreatorAudienceMember,
+  isCreatorAuthoredInteraction,
+} from "@/lib/accounts/creator-identity";
 import type { CommunityState } from "@/lib/enums";
 
 const MEANINGFUL_CATEGORIES = new Set([
@@ -40,13 +44,56 @@ export function classifyCommunityState(s: CommunitySignals): CommunityState | nu
 // full-dataset behavior.
 export async function computeCommunityMembers(options?: { accountId?: string }) {
   const accountId = options?.accountId;
+  const creatorAccounts = await db.account.findMany({
+    where: accountId ? { id: accountId } : undefined,
+    select: { id: true, platform: true, platformAccountId: true, username: true },
+  });
+
+  if (accountId && creatorAccounts.length === 0) {
+    return [];
+  }
+
+  // Remove any stale derived CommunityMember rows belonging to the scoped
+  // creator identity without touching AudienceMember, Interaction, or
+  // CommentAnalysis rows.
+  if (creatorAccounts.length > 0) {
+    const existingCommunity = await db.communityMember.findMany({
+      where: accountId
+        ? { audienceMember: { interactions: { some: { accountId } } } }
+        : undefined,
+      select: {
+        id: true,
+        audienceMember: {
+          select: { id: true, platform: true, platformUserId: true, username: true },
+        },
+      },
+    });
+    const staleCreatorCommunityIds = existingCommunity
+      .filter((cm) => isCreatorAudienceMember(creatorAccounts, cm.audienceMember))
+      .map((cm) => cm.id);
+    if (staleCreatorCommunityIds.length > 0) {
+      await db.communityMember.deleteMany({
+        where: { id: { in: staleCreatorCommunityIds } },
+      });
+    }
+  }
+
+  const creatorAccountById = new Map(creatorAccounts.map((a) => [a.id, a]));
+
   const members = await db.audienceMember.findMany({
     where: accountId ? { interactions: { some: { accountId } } } : undefined,
     select: {
       id: true,
+      platform: true,
+      platformUserId: true,
+      username: true,
       interactions: {
         where: accountId ? { accountId } : undefined,
         select: {
+          accountId: true,
+          platform: true,
+          authorExternalId: true,
+          authorUsername: true,
           contentId: true,
           publishedAt: true,
           analysis: { select: { topic: true, primaryCategory: true, leadIntent: true } },
@@ -57,7 +104,15 @@ export async function computeCommunityMembers(options?: { accountId?: string }) 
 
   const results = [];
   for (const member of members) {
-    const interactions = member.interactions;
+    if (isCreatorAudienceMember(creatorAccounts, member)) {
+      continue;
+    }
+
+    const interactions = member.interactions.filter((interaction) => {
+      const account = creatorAccountById.get(interaction.accountId);
+      const accountsToCheck = account ? [account] : creatorAccounts;
+      return !isCreatorAuthoredInteraction(accountsToCheck, interaction);
+    });
     const interactionCount = interactions.length;
     const postsEngaged = new Set(interactions.map((i) => i.contentId).filter(Boolean)).size;
     const topicsSpan = new Set(interactions.map((i) => i.analysis?.topic).filter(Boolean)).size;

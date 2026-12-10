@@ -99,3 +99,240 @@ test("account-scoped run only classifies members from the given account's own in
     await fixtureB.cleanup();
   }
 });
+
+test("creator never becomes a community member even with mismatched Instagram Login IDs and case-different username", async () => {
+  const fixture = await createFixture();
+  await db.account.update({
+    where: { id: fixture.account.id },
+    data: { platformAccountId: `20000000000000001-${fixture.tag}`, username: `Example_Creator_${fixture.tag}` },
+  });
+
+  const post2 = await db.content.create({
+    data: {
+      accountId: fixture.account.id,
+      platform: "instagram",
+      platformContentId: `post-2-${fixture.tag}`,
+      contentType: "reel",
+      title: "Second post",
+    },
+  });
+
+  // Creator AudienceMember has Meta comment from.id != Account.platformAccountId,
+  // and username differs in casing + leading @.
+  const creatorAudience = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `17841400000000001-${fixture.tag}`,
+      username: `@example_creator_${fixture.tag}`,
+      interactionCount: 4,
+    },
+  });
+
+  const genuineMember = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `genuine-fan-${fixture.tag}`,
+      username: `fan_${fixture.tag}`,
+      interactionCount: 3,
+    },
+  });
+
+  const creatorIntIds: string[] = [];
+  const genuineIntIds: string[] = [];
+
+  try {
+    for (let i = 0; i < 4; i++) {
+      const row = await db.interaction.create({
+        data: {
+          platform: "instagram",
+          accountId: fixture.account.id,
+          contentId: i % 2 === 0 ? fixture.content.id : post2.id,
+          audienceMemberId: creatorAudience.id,
+          externalId: `creator-int-${fixture.tag}-${i}`,
+          authorExternalId: creatorAudience.platformUserId,
+          authorUsername: `example_creator_${fixture.tag}`,
+          text: `Creator reply ${i}`,
+          interactionType: "comment",
+          publishedAt: new Date(Date.now() - i * 86400000),
+        },
+      });
+      creatorIntIds.push(row.id);
+    }
+
+    for (let i = 0; i < 3; i++) {
+      const row = await db.interaction.create({
+        data: {
+          platform: "instagram",
+          accountId: fixture.account.id,
+          contentId: i % 2 === 0 ? fixture.content.id : post2.id,
+          audienceMemberId: genuineMember.id,
+          externalId: `fan-int-${fixture.tag}-${i}`,
+          authorExternalId: genuineMember.platformUserId,
+          authorUsername: genuineMember.username,
+          text: `Fan comment ${i}`,
+          interactionType: "comment",
+          publishedAt: new Date(Date.now() - i * 86400000),
+        },
+      });
+      genuineIntIds.push(row.id);
+    }
+
+    const scopedResults = await computeCommunityMembers({ accountId: fixture.account.id });
+    assert.equal(
+      scopedResults.some((r) => r.audienceMemberId === creatorAudience.id),
+      false,
+      "creator must never appear in scoped computeCommunityMembers results"
+    );
+    assert.equal(
+      await db.communityMember.findUnique({ where: { audienceMemberId: creatorAudience.id } }),
+      null,
+      "no CommunityMember row may be created for creator"
+    );
+    assert.ok(
+      scopedResults.some((r) => r.audienceMemberId === genuineMember.id && r.state === "returning_engager"),
+      "genuine audience member must still be classified accurately"
+    );
+
+    // Also verify unscoped computeCommunityMembers() excludes creator identities on each platform.
+    await db.communityMember.deleteMany({ where: { audienceMemberId: genuineMember.id } });
+    const unscopedResults = await computeCommunityMembers();
+    assert.equal(
+      unscopedResults.some((r) => r.audienceMemberId === creatorAudience.id),
+      false,
+      "creator must never appear in unscoped computeCommunityMembers results"
+    );
+    assert.ok(
+      unscopedResults.some((r) => r.audienceMemberId === genuineMember.id),
+      "genuine member must still be classified in unscoped run"
+    );
+  } finally {
+    await db.communityMember.deleteMany({
+      where: { audienceMemberId: { in: [creatorAudience.id, genuineMember.id] } },
+    });
+    await db.interaction.deleteMany({ where: { id: { in: [...creatorIntIds, ...genuineIntIds] } } });
+    await db.audienceMember.deleteMany({ where: { id: { in: [creatorAudience.id, genuineMember.id] } } });
+    await db.content.delete({ where: { id: post2.id } }).catch(() => {});
+    await fixture.cleanup();
+  }
+});
+
+test("stale CommunityMember for creator is removed safely while AudienceMember, Interaction, and CommentAnalysis stay intact", async () => {
+  const fixture = await createFixture();
+  const creatorAudience = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `creator-alt-id-${fixture.tag}`,
+      username: fixture.account.username.toUpperCase(),
+      interactionCount: 3,
+    },
+  });
+  const staleCommunity = await db.communityMember.create({
+    data: {
+      audienceMemberId: creatorAudience.id,
+      state: "superfan",
+      signals: JSON.stringify({ interactionCount: 10, postsEngaged: 5, weeksActive: 4 }),
+    },
+  });
+  const interaction = await db.interaction.create({
+    data: {
+      platform: "instagram",
+      accountId: fixture.account.id,
+      contentId: fixture.content.id,
+      audienceMemberId: creatorAudience.id,
+      externalId: `stale-int-${fixture.tag}`,
+      authorExternalId: creatorAudience.platformUserId,
+      authorUsername: fixture.account.username,
+      text: "Creator comment",
+      interactionType: "comment",
+      publishedAt: new Date(),
+    },
+  });
+  const analysis = await db.commentAnalysis.create({
+    data: {
+      interactionId: interaction.id,
+      primaryCategory: "POSITIVE_FEEDBACK",
+      confidence: 0.9,
+      inputHash: `stale-hash-${fixture.tag}`,
+    },
+  });
+
+  try {
+    await computeCommunityMembers({ accountId: fixture.account.id });
+
+    assert.equal(
+      await db.communityMember.findUnique({ where: { id: staleCommunity.id } }),
+      null,
+      "stale derived CommunityMember record for creator must be deleted"
+    );
+    assert.ok(
+      await db.audienceMember.findUnique({ where: { id: creatorAudience.id } }),
+      "AudienceMember row must remain intact"
+    );
+    assert.ok(
+      await db.interaction.findUnique({ where: { id: interaction.id } }),
+      "Interaction row must remain intact"
+    );
+    assert.ok(
+      await db.commentAnalysis.findUnique({ where: { interactionId: analysis.interactionId } }),
+      "CommentAnalysis row must remain intact"
+    );
+  } finally {
+    await db.communityMember.deleteMany({ where: { id: staleCommunity.id } });
+    await db.commentAnalysis.deleteMany({ where: { interactionId: interaction.id } });
+    await db.interaction.deleteMany({ where: { id: interaction.id } });
+    await db.audienceMember.deleteMany({ where: { id: creatorAudience.id } });
+    await fixture.cleanup();
+  }
+});
+
+test("account-scoped run does not delete a CommunityMember whose interactions belong solely to another account", async () => {
+  const fixtureA = await createFixture();
+  const fixtureB = await createFixture();
+  const sharedIdentityMember = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `b-only-user-${fixtureA.tag}`,
+      username: fixtureA.account.username,
+      interactionCount: 3,
+    },
+  });
+  const accountBOnlyCommunity = await db.communityMember.create({
+    data: {
+      audienceMemberId: sharedIdentityMember.id,
+      state: "returning_engager",
+      signals: JSON.stringify({ interactionCount: 3, postsEngaged: 2, weeksActive: 2 }),
+    },
+  });
+  const bInteraction = await db.interaction.create({
+    data: {
+      platform: "instagram",
+      accountId: fixtureB.account.id,
+      contentId: fixtureB.content.id,
+      audienceMemberId: sharedIdentityMember.id,
+      externalId: `b-only-int-${fixtureA.tag}`,
+      authorExternalId: sharedIdentityMember.platformUserId,
+      authorUsername: fixtureA.account.username,
+      text: "Comment only on account B",
+      interactionType: "comment",
+      publishedAt: new Date(),
+    },
+  });
+
+  try {
+    await computeCommunityMembers({ accountId: fixtureA.account.id });
+
+    const stillPresent = await db.communityMember.findUnique({
+      where: { id: accountBOnlyCommunity.id },
+    });
+    assert.ok(
+      stillPresent,
+      "account-A-scoped run must not delete a CommunityMember whose interactions belong solely to account B"
+    );
+  } finally {
+    await db.communityMember.deleteMany({ where: { id: accountBOnlyCommunity.id } });
+    await db.interaction.deleteMany({ where: { id: bInteraction.id } });
+    await db.audienceMember.deleteMany({ where: { id: sharedIdentityMember.id } });
+    await fixtureA.cleanup();
+    await fixtureB.cleanup();
+  }
+});

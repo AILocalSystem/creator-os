@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "@/lib/db";
 import { createFixture } from "@/test-utils/fixture";
-import { buildCommentSearchWhere, getAuthorDisplay, getContentTitle } from "./display";
+import { buildCommentSearchWhere, formatUtcTimestamp, getAuthorDisplay, getContentTitle } from "./display";
 
 test("getContentTitle prefers title, falls back to normalized caption, then fallback", () => {
   assert.equal(
@@ -97,4 +97,10 @@ test("buildCommentSearchWhere matches real IG interactions by text, authorName, 
     await db.interaction.delete({ where: { id: byAuthorName.id } }).catch(() => {});
     await fixture.cleanup();
   }
+});
+
+test("formatUtcTimestamp formats valid timestamps cleanly and handles null/invalid", () => {
+  assert.equal(formatUtcTimestamp("2026-12-09T14:30:00.000Z"), "Dec 9, 2026, 14:30 UTC");
+  assert.equal(formatUtcTimestamp(null), null);
+  assert.equal(formatUtcTimestamp("not-a-date"), "not-a-date");
 });

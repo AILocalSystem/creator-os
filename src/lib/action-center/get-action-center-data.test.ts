@@ -167,3 +167,242 @@ test("falls back to IG caption and @authorUsername when title and authorName are
     await fixture.cleanup();
   }
 });
+
+test("defensively excludes creator from community results even before recomputation runs", async () => {
+  const fixture = await createFixture();
+  const creatorMember = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `alt-from-id-${fixture.tag}`,
+      username: `@${fixture.account.username.toUpperCase()}`,
+      interactionCount: 5,
+    },
+  });
+  const genuineMember = await db.audienceMember.create({
+    data: {
+      platform: "instagram",
+      platformUserId: `fan-id-${fixture.tag}`,
+      username: `fan_${fixture.tag}`,
+      interactionCount: 4,
+    },
+  });
+  const creatorInt = await db.interaction.create({
+    data: {
+      platform: "instagram",
+      accountId: fixture.account.id,
+      contentId: fixture.content.id,
+      audienceMemberId: creatorMember.id,
+      externalId: `def-creator-${fixture.tag}`,
+      authorExternalId: creatorMember.platformUserId,
+      authorUsername: fixture.account.username,
+      text: "Creator reply",
+      interactionType: "comment",
+      publishedAt: new Date(),
+    },
+  });
+  const genuineInt = await db.interaction.create({
+    data: {
+      platform: "instagram",
+      accountId: fixture.account.id,
+      contentId: fixture.content.id,
+      audienceMemberId: genuineMember.id,
+      externalId: `def-fan-${fixture.tag}`,
+      authorExternalId: genuineMember.platformUserId,
+      authorUsername: genuineMember.username,
+      text: "Fan comment",
+      interactionType: "comment",
+      publishedAt: new Date(),
+    },
+  });
+
+  const staleCreatorCommunity = await db.communityMember.create({
+    data: {
+      audienceMemberId: creatorMember.id,
+      state: "superfan",
+      signals: JSON.stringify({ interactionCount: 5, postsEngaged: 3, weeksActive: 2 }),
+    },
+  });
+  const genuineCommunity = await db.communityMember.create({
+    data: {
+      audienceMemberId: genuineMember.id,
+      state: "returning_engager",
+      signals: JSON.stringify({ interactionCount: 4, postsEngaged: 2, weeksActive: 2 }),
+    },
+  });
+
+  try {
+    const data = await getActionCenterData({ accountIds: [fixture.account.id] });
+    assert.equal(
+      data.community.some((c) => c.id === staleCreatorCommunity.id),
+      false,
+      "creator CommunityMember must be defensively excluded before recomputation"
+    );
+    assert.ok(
+      data.community.some((c) => c.id === genuineCommunity.id),
+      "genuine CommunityMember must remain visible"
+    );
+    assert.equal(data.counts.meaningfulCommunity, 1);
+  } finally {
+    await db.communityMember.deleteMany({
+      where: { id: { in: [staleCreatorCommunity.id, genuineCommunity.id] } },
+    });
+    await db.interaction.deleteMany({ where: { id: { in: [creatorInt.id, genuineInt.id] } } });
+    await db.audienceMember.deleteMany({ where: { id: { in: [creatorMember.id, genuineMember.id] } } });
+    await fixture.cleanup();
+  }
+});
+
+test("scopes Attention operational failures to SyncRun (ignoring historical SystemLog), respects lookback, and suppresses only matching account+bucket successes", async () => {
+  const realFixture = await createFixture();
+  const otherFixture = await createFixture();
+  const now = new Date("2026-12-09T15:00:00.000Z");
+
+  const historicalLog = await db.systemLog.create({
+    data: {
+      level: "error",
+      category: "ai",
+      message: `Stale mock failure ${realFixture.tag}`,
+      metadata: JSON.stringify({ accountId: "deleted-or-mock-account" }),
+      createdAt: new Date("2026-12-09T14:00:00.000Z"),
+    },
+  });
+
+  // 1) Old SyncRun error outside 14-day lookback -> must NOT appear
+  const expiredSyncError = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "manual",
+      status: "error",
+      errorMessage: "Expired 15-day-old sync error",
+      startedAt: new Date("2026-11-24T10:00:00.000Z"),
+      finishedAt: new Date("2026-11-24T10:05:00.000Z"),
+    },
+  });
+
+  // 2) Older manual sync error suppressed by later manual sync success on SAME account
+  const suppressedSyncError = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "manual",
+      status: "error",
+      errorMessage: "Transient sync timeout (suppressed)",
+      startedAt: new Date("2026-12-07T10:00:00.000Z"),
+      finishedAt: new Date("2026-12-07T10:02:00.000Z"),
+    },
+  });
+  const resolvingSyncSuccess = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "incremental",
+      status: "success",
+      objectsFetched: 12,
+      startedAt: new Date("2026-12-07T11:00:00.000Z"),
+      finishedAt: new Date("2026-12-07T11:01:00.000Z"),
+    },
+  });
+
+  // 3) Unresolved analysis partial error AFTER any earlier analysis run, NOT suppressed by sync success!
+  const unresolvedAnalysisPartial = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "analysis",
+      status: "partial",
+      errorMessage: "Gemini quota/rate limit reached after 10 analyzed comments; 56 unanalyzed remaining.",
+      startedAt: new Date("2026-12-08T09:00:00.000Z"),
+      finishedAt: new Date("2026-12-08T09:04:00.000Z"),
+    },
+  });
+  // Later sync success must NOT suppress the analysis partial failure
+  const laterSyncSuccess = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "manual",
+      status: "success",
+      objectsFetched: 5,
+      startedAt: new Date("2026-12-09T08:00:00.000Z"),
+      finishedAt: new Date("2026-12-09T08:01:00.000Z"),
+    },
+  });
+
+  // 4) Unresolved sync error that happened AFTER laterSyncSuccess
+  const unresolvedSyncError = await db.syncRun.create({
+    data: {
+      accountId: realFixture.account.id,
+      syncType: "manual",
+      status: "error",
+      errorMessage: "Instagram access token has expired. Please reconnect Instagram.",
+      startedAt: new Date("2026-12-09T12:00:00.000Z"),
+      finishedAt: new Date("2026-12-09T12:00:05.000Z"),
+    },
+  });
+
+  // 5) Unresolved error on ANOTHER account -> must NOT leak into realFixture's scoped attention
+  const otherAccountError = await db.syncRun.create({
+    data: {
+      accountId: otherFixture.account.id,
+      syncType: "analysis",
+      status: "error",
+      errorMessage: "Other account failure must stay isolated",
+      startedAt: new Date("2026-12-09T13:00:00.000Z"),
+      finishedAt: new Date("2026-12-09T13:01:00.000Z"),
+    },
+  });
+
+  try {
+    const data = await getActionCenterData({ accountIds: [realFixture.account.id], now });
+
+    // SystemLog entry must NOT appear
+    assert.equal(
+      data.attention.some((a) => a.text.includes(`Stale mock failure ${realFixture.tag}`)),
+      false,
+      "SystemLog errors must not appear in Attention"
+    );
+    // Historical SystemLog must remain preserved in DB
+    assert.ok(
+      await db.systemLog.findUnique({ where: { id: historicalLog.id } }),
+      "historical SystemLog row must not be deleted"
+    );
+
+    // Expired, suppressed, and other-account failures must NOT appear
+    assert.equal(data.attention.some((a) => a.text.includes("Expired 15-day-old")), false);
+    assert.equal(data.attention.some((a) => a.text.includes("suppressed")), false);
+    assert.equal(data.attention.some((a) => a.text.includes("Other account failure")), false);
+
+    // Unresolved analysis partial & unresolved sync error MUST appear with real reason & timestamp
+    const analysisItem = data.attention.find((a) => a.text.includes("Gemini quota/rate limit"));
+    assert.ok(analysisItem, "unresolved analysis partial SyncRun must appear");
+    assert.equal(analysisItem!.kind, "analysis_failed");
+    assert.equal(analysisItem!.reason, "AI analysis partial");
+    assert.equal(analysisItem!.platform, "instagram");
+    assert.equal(analysisItem!.timestamp, "2026-12-08T09:04:00.000Z");
+
+    const syncItem = data.attention.find((a) => a.text.includes("token has expired"));
+    assert.ok(syncItem, "unresolved sync error SyncRun must appear");
+    assert.equal(syncItem!.kind, "sync_failed");
+    assert.equal(syncItem!.reason, "Sync failed");
+    assert.equal(syncItem!.timestamp, "2026-12-09T12:00:05.000Z");
+
+    // Empty accountIds returns empty operational failures
+    const emptyScope = await getActionCenterData({ accountIds: [], now });
+    assert.equal(emptyScope.attention.length, 0);
+  } finally {
+    await db.syncRun.deleteMany({
+      where: {
+        id: {
+          in: [
+            expiredSyncError.id,
+            suppressedSyncError.id,
+            resolvingSyncSuccess.id,
+            unresolvedAnalysisPartial.id,
+            laterSyncSuccess.id,
+            unresolvedSyncError.id,
+            otherAccountError.id,
+          ],
+        },
+      },
+    });
+    await db.systemLog.delete({ where: { id: historicalLog.id } }).catch(() => {});
+    await realFixture.cleanup();
+    await otherFixture.cleanup();
+  }
+});

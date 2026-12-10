@@ -1,11 +1,14 @@
 import { Suspense } from "react";
-import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { CommentsFilterBar } from "@/components/comments-filter-bar";
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
-import { buildCommentSearchWhere, getAuthorDisplay, getContentTitle } from "@/lib/display";
+import {
+  getCommentsExplorerData,
+  parseCommentStatusFilter,
+} from "@/lib/comments/get-comments-explorer-data";
+import { getAuthorDisplay, getContentTitle } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
@@ -13,27 +16,34 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
   const [searchParams, scope] = await Promise.all([props.searchParams, getServerDataScope()]);
   const platform = typeof searchParams.platform === "string" ? searchParams.platform : undefined;
   const q = typeof searchParams.q === "string" ? searchParams.q : undefined;
+  const status = parseCommentStatusFilter(typeof searchParams.status === "string" ? searchParams.status : undefined);
 
-  const where = buildCommentSearchWhere({
+  const { counts, comments } = await getCommentsExplorerData({
+    accountIds: scope.scopedAccountIds,
     platform,
     q,
-    accountIds: scope.scopedAccountIds,
-  });
-
-  const comments = await db.interaction.findMany({
-    where,
-    orderBy: { publishedAt: "desc" },
+    status,
     take: 200,
-    include: { content: { select: { title: true, caption: true } }, analysis: true },
   });
 
   return (
     <div className="flex flex-col gap-6">
       <div>
         <WorkspaceScopeBanner />
-        <div className="flex items-center justify-between">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-2xl font-semibold">Comments Explorer</h1>
-          <span className="text-sm text-muted-foreground">{comments.length} shown</span>
+          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
+            <span>{counts.analyzed} analyzed</span>
+            <span>·</span>
+            <span>{counts.pendingAudience} pending audience</span>
+            <span>·</span>
+            <span>{counts.creatorExcluded} creator (excluded)</span>
+            <span>·</span>
+            <span>
+              {counts.shown} shown
+              {counts.total > counts.shown ? ` of ${counts.total}` : ""}
+            </span>
+          </div>
         </div>
       </div>
       <Suspense fallback={<div className="h-9" />}>
@@ -70,8 +80,12 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
                     {c.analysis.communitySignal && <Badge variant="outline">community</Badge>}
                     {c.analysis.requiresHumanReview && <Badge variant="destructive">review</Badge>}
                   </div>
+                ) : c.analysisStatus === "creator_excluded" ? (
+                  <Badge variant="outline">Creator (excluded)</Badge>
                 ) : (
-                  <span className="text-xs text-muted-foreground">not analyzed</span>
+                  <Badge variant="secondary" className="text-muted-foreground">
+                    Pending analysis
+                  </Badge>
                 )}
               </TableCell>
               <TableCell className="text-muted-foreground whitespace-nowrap">

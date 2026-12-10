@@ -73,3 +73,23 @@ export function buildCommentSearchWhere(filters: {
     ...(orClauses.length > 0 ? { OR: orClauses } : {}),
   };
 }
+
+/**
+ * Formats an ISO timestamp string or Date into a concise UTC display label.
+ */
+export function formatUtcTimestamp(value: string | Date | null | undefined): string | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(date.getTime())) return typeof value === "string" ? value : null;
+  return (
+    new Intl.DateTimeFormat("en-US", {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+      hour12: false,
+      timeZone: "UTC",
+    }).format(date) + " UTC"
+  );
+}

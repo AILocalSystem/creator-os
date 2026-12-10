@@ -6,7 +6,7 @@ import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { getAccountAnalysisCounts } from "@/lib/ai/run-analysis-batch";
-import { getAuthorDisplay } from "@/lib/display";
+import { formatUtcTimestamp, getAuthorDisplay } from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
@@ -108,16 +108,30 @@ export default async function TodayPage() {
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">⚠️ Attention</h2>
         {attention.length === 0 && <p className="text-sm text-muted-foreground">Nothing needs attention right now.</p>}
-        {attention.map((a, i) => (
-          <div key={i} className="border rounded-md p-3 flex flex-col gap-1">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <Badge variant="destructive">{a.reason}</Badge>
-              {a.platform && <Badge variant="outline">{a.platform}</Badge>}
-              {a.author && <span>{a.author}</span>}
+        {attention.map((a, i) => {
+          const isPartial = a.reason.toLowerCase().includes("partial");
+          const formattedTimestamp = formatUtcTimestamp(a.timestamp);
+          return (
+            <div key={i} className="border rounded-md p-3 flex flex-col gap-1">
+              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                <Badge
+                  variant={isPartial ? "outline" : "destructive"}
+                  className={
+                    isPartial
+                      ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400"
+                      : undefined
+                  }
+                >
+                  {a.reason}
+                </Badge>
+                {a.platform && <Badge variant="outline">{a.platform}</Badge>}
+                {a.author && <span>{a.author}</span>}
+                {formattedTimestamp && <span className="ml-auto">{formattedTimestamp}</span>}
+              </div>
+              <p className="text-sm">{a.text}</p>
             </div>
-            <p className="text-sm">{a.text}</p>
-          </div>
-        ))}
+          );
+        })}
       </section>
     </div>
   );

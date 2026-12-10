@@ -1,3 +1,119 @@
+# CREATOR OS — DEVELOPMENT OPERATING POLICY
+
+## 1. Development Environment
+
+Antigravity 2.0 is the exclusive development environment.
+
+Use:
+- Antigravity native AI agents for technical work.
+- Antigravity terminal for development and testing.
+- Antigravity Browser for browser automation and verification.
+- Stitch MCP for UI/UX design.
+- Git worktrees for isolated parallel development.
+
+Claude Code is not available and must not be treated as a project dependency.
+
+Do not attempt Claude CLI authentication or Claude model delegation.
+
+## 2. Model Transparency
+
+Before starting a major assignment:
+- Report the actual model assigned to the lead agent.
+- Report the actual model assigned to each subagent.
+- Do not describe a Gemini agent as Claude.
+- Prefer the strongest available reasoning configuration for architecture, complex debugging, database changes and security work.
+- Use lighter models for straightforward research and repetitive tasks where appropriate.
+
+## 3. Agent Responsibilities
+
+Lead Orchestrator:
+- Owns task allocation.
+- Defines implementation boundaries.
+- Reviews all agent outputs.
+- Coordinates integration.
+- Resolves conflicts.
+- Produces final technical reports.
+
+Implementation Engineer:
+- Owns the actual code changes.
+- Inspects existing architecture first.
+- Implements approved requirements.
+- Writes regression tests.
+- Reports exact modifications.
+
+Software Architect:
+- Reviews system architecture.
+- Identifies unnecessary complexity.
+- Evaluates integration and database decisions.
+- Does not independently expand product scope.
+
+UI/UX Architect:
+- Uses Stitch MCP.
+- Maintains DESIGN.md.
+- Designs screens and workflows.
+- Defines loading, empty, success and error states.
+- Provides implementation-ready specifications.
+
+QA/Security Engineer:
+- Independently reviews implementation.
+- Tests account isolation.
+- Reviews secrets and token protection.
+- Checks migrations and data integrity.
+- Runs regression and integration checks.
+
+Browser Agent:
+- Tests actual interactive application workflows.
+- Captures screenshots and network evidence.
+- Stops for manual authentication or approval where required.
+
+## 4. Parallel Execution Rules
+
+- Parallelize independent investigations and design tasks.
+- Use isolated Git worktrees for parallel code changes.
+- Assign one owner to each overlapping set of files.
+- Assign one owner for database schema and migrations.
+- Do not run concurrent database migrations.
+- Do not run tests against the live development database.
+- Require diff review before merging.
+
+## 5. Technical Quality Requirements
+
+Before coding:
+1. Inspect existing implementation.
+2. Identify reusable functionality.
+3. Confirm current behavior.
+4. Propose the smallest reasonable change.
+5. Identify security and data-integrity implications.
+
+After coding:
+1. Run relevant tests.
+2. Run typecheck.
+3. Run lint.
+4. Run production build.
+5. Verify database integrity.
+6. Review Git diff.
+7. Report any incomplete verification.
+
+Never claim successful implementation without evidence.
+
+## 6. Product Discipline
+
+ChatGPT-guided product decisions and the product owner's approval govern:
+- Product scope.
+- Feature prioritization.
+- User journeys.
+- Acceptance criteria.
+- Business logic.
+- UI/UX direction.
+
+The technical agents may challenge and improve proposals, but should not independently expand the roadmap.
+
+Prioritize a working daily-use application over feature count or architectural perfection.
+
+Preserve existing functionality and protect real user data.
+
+Human approval is mandatory before Instagram content is published.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
@@ -7,82 +123,3 @@ This version has breaking changes — APIs, conventions, and file structure may 
 This block is written and re-added by `next dev` — verify at `node_modules/next/dist/server/lib/generate-agent-files.js`. Removing it from a diff only re-creates the uncommitted change; committing it with your work keeps the tree clean.
 
 <!-- END:nextjs-agent-rules -->
-# CREATOR OS — AI AGENT RESPONSIBILITY POLICY
-
-## Technical implementation
-
-Use Claude as the primary implementation agent for complex technical work, including:
-
-- Code development and refactoring.
-- Next.js, React and TypeScript.
-- Prisma and database migrations.
-- API integrations and authentication.
-- Backend architecture.
-- Debugging and performance.
-- Automated testing.
-- Security and reliability.
-- Production build and deployment.
-
-Assign technical tasks to Claude whenever it is an appropriate and available model.
-
-## Product and design decisions
-
-The product owner and ChatGPT-guided product process own:
-
-- Product vision and strategy.
-- Feature prioritization.
-- User experience requirements.
-- Business logic requirements.
-- Product acceptance criteria.
-- UI/UX direction.
-- Design approval.
-- Scope decisions.
-
-Claude may recommend architectural alternatives, but must not independently expand the product scope.
-
-## Multi-agent orchestration
-
-Antigravity may use specialist agents for parallel:
-
-- Product research.
-- UI/UX analysis.
-- Technical audits.
-- QA.
-- Documentation.
-
-Avoid multiple agents editing the same files simultaneously.
-
-Assign one owner for each implementation task and one owner for database migrations.
-
-## Implementation requirements
-
-Before coding:
-1. Inspect existing code.
-2. Understand existing behavior.
-3. Identify reusable components.
-4. State the proposed changes.
-5. Identify risks and dependencies.
-
-After coding:
-1. Run relevant tests.
-2. Run typecheck.
-3. Run lint.
-4. Run production build when appropriate.
-5. Report exact files modified.
-6. Report actual verification results.
-7. Identify incomplete work and limitations.
-
-Never claim a feature is complete merely because the code compiles.
-
-## Product discipline
-
-- Prefer working functionality over architectural perfection.
-- Avoid unnecessary abstractions and dependencies.
-- Preserve working features.
-- Avoid unrequested scope expansion.
-- Never modify real user data during testing.
-- Never expose or commit secrets.
-- Require human approval for content publishing.
-- Do not make external API calls in tests unless explicitly requested.
-
-All major product decisions must be presented for review before implementation.

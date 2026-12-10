@@ -29,28 +29,42 @@ model Account {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  content     Content[]
-  interactions Interaction[]
-  syncRuns    SyncRun[]
+  content       Content[]
+  interactions  Interaction[]
+  syncRuns      SyncRun[]
   conversations Conversation[]
+  masterContent MasterContent[]
 
   @@unique([platform, platformAccountId])
 }
 
 model MasterContent {
-  id           String   @id @default(cuid())
-  title        String
-  topic        String?
-  contentPillar String?
-  hook         String?
-  coreIdea     String?
-  cta          String?
-  script       String?
-  status       String   @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published
-  createdAt    DateTime @default(now())
-  updatedAt    DateTime @updatedAt
+  id                   String    @id @default(cuid())
+  accountId            String
+  title                String
+  topic                String?
+  contentPillar        String?
+  hook                 String?
+  coreIdea             String?
+  cta                  String?
+  script               String?
+  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published
+  sourceKind           String    @default("manual") // recommendation | manual
+  sourceContextJson    String?
+  briefJson            String?
+  scriptPackageJson    String?
+  publishingAssetsJson String?
+  generationMetaJson   String?
+  reviewStatus         String    @default("not_started") // not_started | in_review | approved | changes_requested
+  reviewedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
+  account Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
   content Content[]
+
+  @@index([accountId, status])
+  @@index([accountId, updatedAt])
 }
 
 model Content {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -32,12 +33,17 @@ export function RecommendationsPanel({ accountId, accountUsername }: { accountId
   function handleSaveDraft(rec: VideoRecommendation, index: number) {
     setSaveStates((prev) => ({ ...prev, [index]: { status: "saving" } }));
     void saveRecommendationAsDraft({
+      accountId: rec.accountId || accountId,
       topic: rec.topic,
       suggestedHook: rec.suggestedHook,
       suggestedAngle: rec.suggestedAngle,
       underlyingProblem: rec.underlyingProblem,
       whyAudienceWantsIt: rec.whyAudienceWantsIt,
       evidenceBasis: rec.evidenceBasis,
+      demandStrength: rec.demandStrength,
+      businessRelevance: rec.businessRelevance,
+      sourceDemandKeys: rec.sourceDemandKeys,
+      evidence: rec.evidence,
     })
       .then((res) => {
         setSaveStates((prev) => ({
@@ -103,6 +109,14 @@ export function RecommendationsPanel({ accountId, accountUsername }: { accountId
                 >
                   {isSaving ? "Saving…" : isSaved ? "Saved as Draft" : "Save as Draft"}
                 </Button>
+                {saveState?.status === "saved" && (
+                  <Link
+                    href={`/studio/${saveState.id}`}
+                    className="text-xs font-medium text-primary underline underline-offset-4 hover:opacity-80"
+                  >
+                    Open in Studio
+                  </Link>
+                )}
                 <span className="text-2xl font-semibold">{rec.demandStrength}</span>
               </div>
             </CardHeader>

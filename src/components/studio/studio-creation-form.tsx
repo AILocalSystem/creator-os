@@ -1,0 +1,643 @@
+"use client";
+
+import { useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { ArrowLeft, Loader2, Save, Sparkles } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { PinnedEvidencePanel } from "@/components/studio/pinned-evidence-panel";
+import { StudioErrorBanner } from "@/components/studio/studio-status-badges";
+import {
+  createManualStudioContentAction,
+  generateFullScriptAction,
+  saveStudioDraftAction,
+} from "@/app/studio/actions";
+import {
+  STUDIO_DURATION_PRESETS,
+  STUDIO_DURATION_PRESET_CONFIG,
+  STUDIO_DURATION_PRESET_LABELS,
+  STUDIO_FORMATS,
+  STUDIO_FORMAT_LABELS,
+  STUDIO_LANGUAGES,
+  STUDIO_LANGUAGE_LABELS,
+  STUDIO_TONES,
+  STUDIO_TONE_LABELS,
+  createDefaultStudioBrief,
+  type StudioDurationPreset,
+  type StudioFormat,
+  type StudioLanguage,
+  type StudioTone,
+} from "@/lib/studio/constants";
+import type { StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
+
+export interface ScopedInstagramAccountOption {
+  id: string;
+  username: string;
+  displayName: string | null;
+}
+
+export function StudioCreationForm({
+  scopedAccounts,
+  existingDraft,
+  missingRequestedDraft,
+}: {
+  scopedAccounts: ScopedInstagramAccountOption[];
+  existingDraft: StudioContentItem | null;
+  missingRequestedDraft?: boolean;
+}) {
+  const router = useRouter();
+  const defaults = createDefaultStudioBrief(existingDraft?.brief);
+
+  const [accountId, setAccountId] = useState<string>(
+    existingDraft?.accountId ?? scopedAccounts[0]?.id ?? ""
+  );
+  const [topic, setTopic] = useState<string>(
+    existingDraft?.topic ?? existingDraft?.title ?? ""
+  );
+  const [title, setTitle] = useState<string>(
+    existingDraft ? existingDraft.title : ""
+  );
+  const [contentPillar, setContentPillar] = useState<string>(
+    existingDraft?.contentPillar ?? ""
+  );
+  const [audience, setAudience] = useState<string>(defaults.audience);
+  const [objective, setObjective] = useState<string>(defaults.objective);
+  const [language, setLanguage] = useState<StudioLanguage>(defaults.language);
+  const [tone, setTone] = useState<StudioTone>(defaults.tone);
+  const [durationPreset, setDurationPreset] = useState<StudioDurationPreset>(
+    defaults.durationPreset
+  );
+  const [format, setFormat] = useState<StudioFormat>(defaults.format);
+
+  const [submittingMode, setSubmittingMode] = useState<"generate" | "save_only" | null>(null);
+  const [errorState, setErrorState] = useState<{
+    message: string;
+    code?: StudioErrorCode;
+  } | null>(null);
+  const [createdDraftId, setCreatedDraftId] = useState<string | null>(
+    existingDraft?.id ?? null
+  );
+  const [lastSavedUpdatedAt, setLastSavedUpdatedAt] = useState<string | null>(
+    existingDraft?.updatedAt ?? null
+  );
+
+  const isBusy = submittingMode !== null;
+
+  function buildBrief(): StudioBrief {
+    return {
+      audience: audience.trim() || defaults.audience,
+      objective: objective.trim() || defaults.objective,
+      language,
+      tone,
+      durationPreset,
+      targetDurationSec: STUDIO_DURATION_PRESET_CONFIG[durationPreset].targetSec,
+      format,
+    };
+  }
+
+  function validateForm(): string | null {
+    if (!accountId) {
+      return "Select an Instagram account in the active workspace scope first.";
+    }
+    if (!topic.trim()) {
+      return "Topic is required so Creator OS knows what this Reel is about.";
+    }
+    if (!audience.trim()) {
+      return "Intended audience is required.";
+    }
+    if (!objective.trim()) {
+      return "Main objective is required.";
+    }
+    return null;
+  }
+
+  async function handleGenerateFullScript(e: React.FormEvent) {
+    e.preventDefault();
+    const validationError = validateForm();
+    if (validationError) {
+      setErrorState({ message: validationError, code: "validation_error" });
+      return;
+    }
+
+    setErrorState(null);
+    setSubmittingMode("generate");
+
+    const brief = buildBrief();
+    const trimmedTopic = topic.trim();
+    const resolvedTitle = title.trim() || trimmedTopic;
+    const trimmedPillar = contentPillar.trim() || null;
+
+    try {
+      if (createdDraftId) {
+        // Persist any creator tweaks made on the prefill/retry form before generating.
+        const saved = await saveStudioDraftAction({
+          masterContentId: createdDraftId,
+          expectedUpdatedAt: lastSavedUpdatedAt,
+          patch: {
+            title: resolvedTitle,
+            topic: trimmedTopic,
+            contentPillar: trimmedPillar,
+            brief,
+          },
+        });
+        if (!saved.ok) {
+          setErrorState({ message: saved.error, code: saved.code });
+          setSubmittingMode(null);
+          return;
+        }
+        setLastSavedUpdatedAt(saved.item.updatedAt);
+
+        const generated = await generateFullScriptAction({
+          masterContentId: createdDraftId,
+          briefOverride: brief,
+        });
+        if (!generated.ok) {
+          setErrorState({ message: generated.error, code: generated.code });
+          setSubmittingMode(null);
+          return;
+        }
+
+        router.push(`/studio/${generated.id}`);
+        return;
+      }
+
+      const res = await createManualStudioContentAction({
+        accountId,
+        title: resolvedTitle,
+        topic: trimmedTopic,
+        contentPillar: trimmedPillar,
+        coreIdea: objective.trim() || null,
+        brief,
+        generateNow: true,
+      });
+
+      if (!res.ok) {
+        if (res.id) {
+          setCreatedDraftId(res.id);
+        }
+        setErrorState({ message: res.error, code: res.code });
+        setSubmittingMode(null);
+        return;
+      }
+
+      router.push(`/studio/${res.id}`);
+    } catch (err) {
+      setErrorState({
+        message: err instanceof Error ? err.message : "Failed to generate script",
+        code: "generation_failed",
+      });
+      setSubmittingMode(null);
+    }
+  }
+
+  async function handleSaveIdeaOnly() {
+    const validationError = validateForm();
+    if (validationError) {
+      setErrorState({ message: validationError, code: "validation_error" });
+      return;
+    }
+
+    setErrorState(null);
+    setSubmittingMode("save_only");
+
+    const brief = buildBrief();
+    const trimmedTopic = topic.trim();
+    const resolvedTitle = title.trim() || trimmedTopic;
+    const trimmedPillar = contentPillar.trim() || null;
+
+    try {
+      if (createdDraftId) {
+        const saved = await saveStudioDraftAction({
+          masterContentId: createdDraftId,
+          expectedUpdatedAt: lastSavedUpdatedAt,
+          patch: {
+            title: resolvedTitle,
+            topic: trimmedTopic,
+            contentPillar: trimmedPillar,
+            brief,
+          },
+        });
+        if (!saved.ok) {
+          setErrorState({ message: saved.error, code: saved.code });
+          setSubmittingMode(null);
+          return;
+        }
+        router.push(`/studio/${saved.id}`);
+        return;
+      }
+
+      const res = await createManualStudioContentAction({
+        accountId,
+        title: resolvedTitle,
+        topic: trimmedTopic,
+        contentPillar: trimmedPillar,
+        coreIdea: objective.trim() || null,
+        brief,
+        generateNow: false,
+      });
+
+      if (!res.ok) {
+        setErrorState({ message: res.error, code: res.code });
+        setSubmittingMode(null);
+        return;
+      }
+
+      router.push(`/studio/${res.id}`);
+    } catch (err) {
+      setErrorState({
+        message: err instanceof Error ? err.message : "Failed to save idea draft",
+        code: "generation_failed",
+      });
+      setSubmittingMode(null);
+    }
+  }
+
+  if (scopedAccounts.length === 0) {
+    return (
+      <Card>
+        <CardHeader>
+          <CardTitle>No Instagram account available in this workspace view</CardTitle>
+          <CardDescription>
+            Connect an Instagram account (or switch to Demo Dataset if available) before creating a Content Studio draft.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap gap-2">
+          <Link href="/accounts">
+            <Button size="sm">Go to Accounts</Button>
+          </Link>
+          <Link href="/studio">
+            <Button size="sm" variant="outline">
+              <ArrowLeft />
+              Back to Content Studio
+            </Button>
+          </Link>
+        </CardContent>
+      </Card>
+    );
+  }
+
+  const activeAccount = scopedAccounts.find((a) => a.id === accountId) ?? scopedAccounts[0];
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div>
+        <Link
+          href="/studio"
+          className="inline-flex items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back to Content Studio
+        </Link>
+      </div>
+
+      {missingRequestedDraft && (
+        <StudioErrorBanner
+          error="The requested recommendation draft could not be found in the active workspace view. You can start a manual topic below."
+          code="not_found"
+        />
+      )}
+
+      {existingDraft?.scriptPackage && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+          <span>
+            This draft already has a generated script ({existingDraft.scriptPackage.totalDurationSec}s).
+          </span>
+          <Link href={`/studio/${existingDraft.id}`}>
+            <Button size="sm" variant="outline">
+              Open Existing Script in Studio
+            </Button>
+          </Link>
+        </div>
+      )}
+
+      {errorState && (
+        <StudioErrorBanner
+          error={errorState.message}
+          code={errorState.code}
+          onDismiss={() => setErrorState(null)}
+          extraAction={
+            createdDraftId ? (
+              <Link href={`/studio/${createdDraftId}`}>
+                <Button size="xs" variant="outline">
+                  Open Saved Idea in Studio
+                </Button>
+              </Link>
+            ) : undefined
+          }
+        />
+      )}
+
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
+        <form
+          onSubmit={handleGenerateFullScript}
+          className="lg:col-span-7 flex flex-col gap-5"
+        >
+          <Card>
+            <CardHeader>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <CardTitle>
+                  {existingDraft
+                    ? "Recommendation Brief & Voice"
+                    : "New Manual Reel Topic"}
+                </CardTitle>
+                {activeAccount && (
+                  <Badge variant="outline" className="font-mono">
+                    @{activeAccount.username}
+                  </Badge>
+                )}
+              </div>
+              <CardDescription>
+                {existingDraft
+                  ? "Adjust language, tone, target duration, or objective before generating the 6-section script and publishing assets."
+                  : "Define your topic, intended audience, and voice defaults. Generating runs one structured Gemini call."}
+              </CardDescription>
+            </CardHeader>
+
+            <CardContent className="flex flex-col gap-4">
+              {!existingDraft && scopedAccounts.length > 1 && (
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Instagram Account
+                  </label>
+                  <Select
+                    value={accountId}
+                    onValueChange={(v) => {
+                      if (v) setAccountId(v);
+                    }}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) => {
+                          const found = scopedAccounts.find((a) => a.id === v);
+                          return found ? `@${found.username}` : "Select account";
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {scopedAccounts.map((acct) => (
+                        <SelectItem key={acct.id} value={acct.id}>
+                          @{acct.username}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="studio-topic" className="text-xs font-medium text-muted-foreground">
+                  Topic <span className="text-destructive">*</span>
+                </label>
+                <Input
+                  id="studio-topic"
+                  value={topic}
+                  onChange={(e) => setTopic(e.target.value)}
+                  placeholder="e.g., How to prevent duplicate WhatsApp webhook replies in n8n"
+                  maxLength={160}
+                  disabled={isBusy}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="studio-title" className="text-xs font-medium text-muted-foreground">
+                    Working Title (optional)
+                  </label>
+                  <Input
+                    id="studio-title"
+                    value={title}
+                    onChange={(e) => setTitle(e.target.value)}
+                    placeholder="Defaults to topic if left blank"
+                    maxLength={160}
+                    disabled={isBusy}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="studio-pillar" className="text-xs font-medium text-muted-foreground">
+                    Content Pillar (optional)
+                  </label>
+                  <Input
+                    id="studio-pillar"
+                    value={contentPillar}
+                    onChange={(e) => setContentPillar(e.target.value)}
+                    placeholder="e.g., AI Agents, n8n Workflows"
+                    maxLength={80}
+                    disabled={isBusy}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="studio-audience" className="text-xs font-medium text-muted-foreground">
+                  Intended Audience <span className="text-destructive">*</span>
+                </label>
+                <Textarea
+                  id="studio-audience"
+                  value={audience}
+                  onChange={(e) => setAudience(e.target.value)}
+                  rows={2}
+                  maxLength={300}
+                  disabled={isBusy}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="studio-objective" className="text-xs font-medium text-muted-foreground">
+                  Main Objective <span className="text-destructive">*</span>
+                </label>
+                <Textarea
+                  id="studio-objective"
+                  value={objective}
+                  onChange={(e) => setObjective(e.target.value)}
+                  rows={2}
+                  maxLength={300}
+                  disabled={isBusy}
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Language
+                  </label>
+                  <Select
+                    value={language}
+                    onValueChange={(v) => {
+                      if (v && v in STUDIO_LANGUAGE_LABELS) {
+                        setLanguage(v as StudioLanguage);
+                      }
+                    }}
+                    disabled={isBusy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) =>
+                          v && v in STUDIO_LANGUAGE_LABELS
+                            ? STUDIO_LANGUAGE_LABELS[v as StudioLanguage]
+                            : "Select language"
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STUDIO_LANGUAGES.map((lang) => (
+                        <SelectItem key={lang} value={lang}>
+                          {STUDIO_LANGUAGE_LABELS[lang]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Tone
+                  </label>
+                  <Select
+                    value={tone}
+                    onValueChange={(v) => {
+                      if (v && v in STUDIO_TONE_LABELS) {
+                        setTone(v as StudioTone);
+                      }
+                    }}
+                    disabled={isBusy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) =>
+                          v && v in STUDIO_TONE_LABELS
+                            ? STUDIO_TONE_LABELS[v as StudioTone]
+                            : "Select tone"
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STUDIO_TONES.map((t) => (
+                        <SelectItem key={t} value={t}>
+                          {STUDIO_TONE_LABELS[t]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Target Duration
+                  </label>
+                  <Select
+                    value={durationPreset}
+                    onValueChange={(v) => {
+                      if (v && v in STUDIO_DURATION_PRESET_LABELS) {
+                        setDurationPreset(v as StudioDurationPreset);
+                      }
+                    }}
+                    disabled={isBusy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) =>
+                          v && v in STUDIO_DURATION_PRESET_LABELS
+                            ? STUDIO_DURATION_PRESET_LABELS[v as StudioDurationPreset]
+                            : "Select duration"
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STUDIO_DURATION_PRESETS.map((preset) => (
+                        <SelectItem key={preset} value={preset}>
+                          {STUDIO_DURATION_PRESET_LABELS[preset]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Format
+                  </label>
+                  <Select
+                    value={format}
+                    onValueChange={(v) => {
+                      if (v && v in STUDIO_FORMAT_LABELS) {
+                        setFormat(v as StudioFormat);
+                      }
+                    }}
+                    disabled={isBusy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) =>
+                          v && v in STUDIO_FORMAT_LABELS
+                            ? STUDIO_FORMAT_LABELS[v as StudioFormat]
+                            : "Select format"
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {STUDIO_FORMATS.map((fmt) => (
+                        <SelectItem key={fmt} value={fmt}>
+                          {STUDIO_FORMAT_LABELS[fmt]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3 pt-2">
+                <Button type="submit" disabled={isBusy}>
+                  {submittingMode === "generate" ? (
+                    <>
+                      <Loader2 className="animate-spin" />
+                      Generating Full Script &amp; Assets…
+                    </>
+                  ) : (
+                    <>
+                      <Sparkles />
+                      Generate Full Script &amp; Assets
+                    </>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={isBusy}
+                  onClick={handleSaveIdeaOnly}
+                >
+                  {submittingMode === "save_only" ? (
+                    <>
+                      <Loader2 className="animate-spin" />
+                      Saving Idea…
+                    </>
+                  ) : (
+                    <>
+                      <Save />
+                      Save Idea Only
+                    </>
+                  )}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </form>
+
+        <div className="lg:col-span-5">
+          <PinnedEvidencePanel
+            sourceKind={existingDraft?.sourceKind ?? "manual"}
+            sourceContext={existingDraft?.sourceContext ?? null}
+            compact
+          />
+        </div>
+      </div>
+    </div>
+  );
+}

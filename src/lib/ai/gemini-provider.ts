@@ -3,7 +3,7 @@ import type { AIProvider, AnalyzeCommentInput } from "@/lib/ai/provider";
 import { QuotaExceededError } from "@/lib/ai/provider";
 import { systemPrompt, buildUserMessage } from "@/lib/ai/prompt";
 import { logger } from "@/lib/logger";
-import { PRIMARY_CATEGORIES, LEAD_INTENTS, LEAD_STAGES } from "@/lib/enums";
+import { PRIMARY_CATEGORIES, LEAD_INTENTS, LEAD_STAGES, SCRIPT_SECTION_KEYS } from "@/lib/enums";
 
 // Standard JSON Schema (not Gemini's own Schema/Type enum format) — the SDK
 // accepts either via config.responseJsonSchema; this one is written fresh
@@ -69,6 +69,53 @@ const RECOMMENDATION_JSON_SCHEMA = {
     },
     required: ["topic", "evidenceBasis", "whyAudienceWantsIt", "underlyingProblem", "suggestedAngle", "suggestedHook", "sourceDemandKeys"],
   },
+};
+
+const STUDIO_SECTION_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    key: { type: "string", enum: [...SCRIPT_SECTION_KEYS] },
+    text: { type: "string" },
+    estimatedSec: { type: "integer" },
+    deliveryNotes: nullableString,
+  },
+  required: ["key", "text"],
+};
+
+const STUDIO_PUBLISHING_ASSETS_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    caption: { type: "string" },
+    alternativeCaption: { type: "string" },
+    primaryCta: { type: "string" },
+    keywords: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 15 },
+    hashtags: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 15 },
+    pinnedComment: { type: "string" },
+  },
+  required: ["caption", "alternativeCaption", "primaryCta", "keywords", "hashtags", "pinnedComment"],
+};
+
+const STUDIO_CAPTION_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    caption: { type: "string" },
+    alternativeCaption: { type: "string" },
+  },
+  required: ["caption", "alternativeCaption"],
+};
+
+const STUDIO_FULL_PACKAGE_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    sections: {
+      type: "array",
+      minItems: 6,
+      maxItems: 6,
+      items: STUDIO_SECTION_JSON_SCHEMA,
+    },
+    publishingAssets: STUDIO_PUBLISHING_ASSETS_JSON_SCHEMA,
+  },
+  required: ["sections", "publishingAssets"],
 };
 
 // spec §9/§10 of the Gemini switch: distinguish error kinds, and give a 429
@@ -211,5 +258,77 @@ export class GeminiProvider implements AIProvider {
     } catch {
       throw new Error("Gemini response was not valid JSON");
     }
+  }
+
+  get modelProvider(): string {
+    return "google";
+  }
+
+  get modelName(): string {
+    return this.model;
+  }
+
+  private async runStudioJsonCall(
+    scope: "studio_full" | "studio_section" | "studio_caption",
+    responseJsonSchema: Record<string, unknown>,
+    systemInstruction: string,
+    userMessage: string
+  ): Promise<unknown> {
+    let response;
+    try {
+      response = await callWithBackoff(() =>
+        this.client.models.generateContent({
+          model: this.model,
+          contents: userMessage,
+          config: {
+            systemInstruction,
+            responseMimeType: "application/json",
+            responseJsonSchema,
+            temperature: 0.4,
+          },
+        })
+      );
+    } catch (err) {
+      if (err instanceof QuotaExceededError) throw err;
+      if (err instanceof ApiError) {
+        if (err.status === 401 || err.status === 403) throw new Error(`Gemini API request failed: invalid API key (${err.status})`);
+        if (err.status === 404) throw new Error(`Gemini API request failed: model unavailable (${err.status})`);
+        if (err.status >= 500) throw new Error(`Gemini API request failed: transient server error (${err.status})`);
+        throw new Error(`Gemini API request failed: ${err.status} ${err.message}`);
+      }
+      throw new Error(`Gemini API request failed: ${err instanceof Error ? err.message : String(err)}`);
+    }
+
+    const usage = (response as { usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number; totalTokenCount?: number } })
+      .usageMetadata;
+    if (usage) {
+      await logger.info("ai", `Gemini token usage (${scope})`, {
+        model: this.model,
+        promptTokens: usage.promptTokenCount,
+        candidatesTokens: usage.candidatesTokenCount,
+        totalTokens: usage.totalTokenCount,
+      });
+    }
+
+    const text = (response as { text?: string }).text;
+    if (!text) throw new Error("Gemini response contained no text/JSON output");
+
+    try {
+      return JSON.parse(text);
+    } catch {
+      throw new Error("Gemini response was not valid JSON");
+    }
+  }
+
+  async generateFullScriptPackage(systemInstruction: string, userMessage: string): Promise<unknown> {
+    return this.runStudioJsonCall("studio_full", STUDIO_FULL_PACKAGE_JSON_SCHEMA, systemInstruction, userMessage);
+  }
+
+  async regenerateScriptSection(systemInstruction: string, userMessage: string): Promise<unknown> {
+    return this.runStudioJsonCall("studio_section", STUDIO_SECTION_JSON_SCHEMA, systemInstruction, userMessage);
+  }
+
+  async regenerateCaptionPackage(systemInstruction: string, userMessage: string): Promise<unknown> {
+    return this.runStudioJsonCall("studio_caption", STUDIO_CAPTION_JSON_SCHEMA, systemInstruction, userMessage);
   }
 }

@@ -1,0 +1,1053 @@
+import type { MasterContent } from "@prisma/client";
+import { db } from "@/lib/db";
+import { logger } from "@/lib/logger";
+import { QuotaExceededError } from "@/lib/ai/provider";
+import {
+  createDefaultStudioBrief,
+  type ScriptSectionKey,
+  type StudioReviewStatus,
+  type StudioSourceKind,
+} from "@/lib/studio/constants";
+import {
+  buildCaptionRegenerationUserMessage,
+  buildFullGenerationUserMessage,
+  buildSectionRegenerationUserMessage,
+  studioCaptionRegenerationSystemPrompt,
+  studioFullGenerationSystemPrompt,
+  studioSectionRegenerationSystemPrompt,
+} from "@/lib/studio/prompt";
+import {
+  getConfiguredStudioProvider,
+  type ContentStudioAIProvider,
+} from "@/lib/studio/provider";
+import {
+  CaptionRegenerationOutputSchema,
+  FullScriptGenerationOutputSchema,
+  PublishingAssetsOutputSchema,
+  SectionRegenerationOutputSchema,
+  SourceRecommendationContextSchema,
+  StudioBriefSchema,
+  materializeFullScriptText,
+  normalizeBeatTimings,
+  parseBriefJson,
+  parseGenerationMetaJson,
+  parsePublishingAssetsJson,
+  parseScriptPackageJson,
+  parseSourceContextJson,
+  type GenerationMeta,
+  type PublishingAssets,
+  type ScriptPackage,
+  type ScriptSection,
+  type SourceRecommendationContext,
+  type StudioBrief,
+  type StudioContentItem,
+  type StudioErrorCode,
+} from "@/lib/studio/schema";
+
+export type { StudioContentItem, StudioErrorCode };
+
+export type StudioMutationResult =
+  | { ok: true; item: StudioContentItem }
+  | {
+      ok: false;
+      error: string;
+      code: StudioErrorCode;
+      latestUpdatedAt?: string;
+    };
+
+export interface ManualStudioEditPatch {
+  title?: string;
+  topic?: string | null;
+  contentPillar?: string | null;
+  coreIdea?: string | null;
+  brief?: Partial<StudioBrief>;
+  sections?: Array<{
+    key: ScriptSectionKey;
+    text: string;
+    deliveryNotes?: string | null;
+  }>;
+  publishingAssets?: Partial<{
+    caption: string;
+    alternativeCaption: string;
+    primaryCta: string;
+    keywords: string[];
+    hashtags: string[];
+    pinnedComment: string;
+  }>;
+}
+
+export interface ListStudioContentFilters {
+  status?: string;
+  reviewStatus?: string;
+  sourceKind?: string;
+  search?: string;
+}
+
+function toStudioContentItem(row: MasterContent): StudioContentItem {
+  const sourceKind: StudioSourceKind =
+    row.sourceKind === "recommendation" ? "recommendation" : "manual";
+  const reviewStatus: StudioReviewStatus =
+    row.reviewStatus === "in_review" ||
+    row.reviewStatus === "approved" ||
+    row.reviewStatus === "changes_requested"
+      ? row.reviewStatus
+      : "not_started";
+
+  return {
+    id: row.id,
+    accountId: row.accountId,
+    title: row.title,
+    topic: row.topic,
+    contentPillar: row.contentPillar,
+    hook: row.hook,
+    coreIdea: row.coreIdea,
+    cta: row.cta,
+    script: row.script,
+    status: row.status,
+    sourceKind,
+    sourceContext: parseSourceContextJson(row.sourceContextJson),
+    brief: parseBriefJson(row.briefJson) ?? createDefaultStudioBrief(),
+    scriptPackage: parseScriptPackageJson(row.scriptPackageJson),
+    publishingAssets: parsePublishingAssetsJson(row.publishingAssetsJson),
+    generationMeta: parseGenerationMetaJson(row.generationMetaJson),
+    reviewStatus,
+    reviewedAt: row.reviewedAt ? row.reviewedAt.toISOString() : null,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+function buildCoreIdeaFromRecommendation(context: SourceRecommendationContext): string | null {
+  const parts = [
+    context.suggestedAngle?.trim() ? `Angle: ${context.suggestedAngle.trim()}` : null,
+    context.underlyingProblem?.trim()
+      ? `Underlying problem: ${context.underlyingProblem.trim()}`
+      : null,
+    context.whyAudienceWantsIt?.trim()
+      ? `Why audience wants it: ${context.whyAudienceWantsIt.trim()}`
+      : null,
+    context.evidenceBasis?.trim()
+      ? `Evidence basis: ${context.evidenceBasis.trim()}`
+      : null,
+  ].filter((part): part is string => Boolean(part));
+
+  return parts.length > 0 ? parts.join("\n\n") : null;
+}
+
+async function loadScopedMasterContent(
+  masterContentId: string,
+  accountIdsScope: readonly string[]
+): Promise<MasterContent | null> {
+  if (accountIdsScope.length === 0) return null;
+  return db.masterContent.findFirst({
+    where: {
+      id: masterContentId,
+      accountId: { in: [...accountIdsScope] },
+    },
+  });
+}
+
+export async function createRecommendationIdeaDraft(
+  accountId: string,
+  contextInput: SourceRecommendationContext & {
+    title?: string;
+    contentPillar?: string | null;
+    brief?: Partial<StudioBrief>;
+  }
+): Promise<StudioContentItem> {
+  const parsedContext = SourceRecommendationContextSchema.parse({
+    ...contextInput,
+    capturedAt: contextInput.capturedAt ?? new Date().toISOString(),
+  });
+  const brief = StudioBriefSchema.parse(
+    createDefaultStudioBrief({
+      ...(contextInput.brief ?? {}),
+      objective:
+        contextInput.brief?.objective ??
+        (parsedContext.whyAudienceWantsIt?.trim()
+          ? `Address audience demand: ${parsedContext.whyAudienceWantsIt.trim().slice(0, 220)}`
+          : undefined),
+    })
+  );
+
+  const created = await db.masterContent.create({
+    data: {
+      accountId,
+      title: contextInput.title?.trim() || parsedContext.topic,
+      topic: parsedContext.topic,
+      contentPillar: contextInput.contentPillar?.trim() || null,
+      hook: parsedContext.suggestedHook?.trim() || null,
+      coreIdea: buildCoreIdeaFromRecommendation(parsedContext),
+      status: "idea",
+      sourceKind: "recommendation",
+      sourceContextJson: JSON.stringify(parsedContext),
+      briefJson: JSON.stringify(brief),
+      scriptPackageJson: null,
+      publishingAssetsJson: null,
+      generationMetaJson: null,
+      reviewStatus: "not_started",
+      reviewedAt: null,
+    },
+  });
+
+  return toStudioContentItem(created);
+}
+
+export async function createManualContentDraft(
+  accountId: string,
+  briefInput: Partial<StudioBrief> = {},
+  title?: string,
+  contentPillar?: string | null,
+  extras?: { topic?: string | null; coreIdea?: string | null }
+): Promise<StudioContentItem> {
+  const brief = StudioBriefSchema.parse(createDefaultStudioBrief(briefInput));
+  const resolvedTitle = title?.trim() || extras?.topic?.trim() || "Untitled Reel Draft";
+  const resolvedTopic = extras?.topic?.trim() || title?.trim() || null;
+
+  const created = await db.masterContent.create({
+    data: {
+      accountId,
+      title: resolvedTitle,
+      topic: resolvedTopic,
+      contentPillar: contentPillar?.trim() || null,
+      coreIdea: extras?.coreIdea?.trim() || null,
+      status: "idea",
+      sourceKind: "manual",
+      sourceContextJson: null,
+      briefJson: JSON.stringify(brief),
+      scriptPackageJson: null,
+      publishingAssetsJson: null,
+      generationMetaJson: null,
+      reviewStatus: "not_started",
+      reviewedAt: null,
+    },
+  });
+
+  return toStudioContentItem(created);
+}
+
+export async function generateFullScriptForMasterContent(
+  masterContentId: string,
+  accountIdsScope: readonly string[],
+  provider?: ContentStudioAIProvider,
+  briefOverride?: Partial<StudioBrief>
+): Promise<StudioMutationResult> {
+  if (accountIdsScope.length === 0) {
+    return {
+      ok: false,
+      error: "No active workspace account is available in scope.",
+      code: "forbidden",
+    };
+  }
+
+  const existing = await loadScopedMasterContent(masterContentId, accountIdsScope);
+  if (!existing) {
+    return {
+      ok: false,
+      error: "Content draft not found in the active workspace scope.",
+      code: "not_found",
+    };
+  }
+
+  const baseBrief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const briefParsed = StudioBriefSchema.safeParse(
+    briefOverride
+      ? createDefaultStudioBrief({ ...baseBrief, ...briefOverride })
+      : baseBrief
+  );
+  if (!briefParsed.success) {
+    return {
+      ok: false,
+      error: briefParsed.error.issues[0]?.message ?? "Invalid content brief",
+      code: "validation_error",
+    };
+  }
+  const brief = briefParsed.data;
+  const sourceContext = parseSourceContextJson(existing.sourceContextJson);
+
+  let activeProvider: ContentStudioAIProvider;
+  try {
+    activeProvider = provider ?? getConfiguredStudioProvider();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "AI provider unavailable",
+      code: "generation_failed",
+    };
+  }
+
+  const systemPrompt = studioFullGenerationSystemPrompt(brief);
+  let lastError = "";
+  let retryFailedWithValidation = false;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let raw: unknown;
+    try {
+      raw = await activeProvider.generateFullScriptPackage(
+        systemPrompt,
+        buildFullGenerationUserMessage({
+          title: existing.title,
+          topic: existing.topic,
+          contentPillar: existing.contentPillar,
+          coreIdea: existing.coreIdea,
+          brief,
+          sourceContext,
+          retryHint: attempt > 0 ? lastError : undefined,
+        })
+      );
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        await logger.error("ai", "Content Studio full generation hit quota/rate limit", {
+          masterContentId: existing.id,
+          accountId: existing.accountId,
+        });
+        return {
+          ok: false,
+          error: err.message,
+          code: "quota_exceeded",
+        };
+      }
+      lastError = err instanceof Error ? err.message : String(err);
+      retryFailedWithValidation = false;
+      continue;
+    }
+
+    const parsedOutput = FullScriptGenerationOutputSchema.safeParse(raw);
+    if (!parsedOutput.success) {
+      lastError = parsedOutput.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; ");
+      retryFailedWithValidation = true;
+      continue;
+    }
+
+    const nowIso = new Date().toISOString();
+    const scriptPackage = normalizeBeatTimings(
+      parsedOutput.data.sections.map((section) => ({
+        key: section.key,
+        text: section.text,
+        estimatedSec: section.estimatedSec,
+        deliveryNotes: section.deliveryNotes ?? null,
+        source: "ai" as const,
+        updatedAt: nowIso,
+      })),
+      brief.targetDurationSec
+    );
+
+    const publishingAssets: PublishingAssets = {
+      ...parsedOutput.data.publishingAssets,
+      source: "ai",
+      editedFields: [],
+    };
+
+    const generationMeta: GenerationMeta = {
+      modelProvider: activeProvider.modelProvider ?? "google",
+      modelName: activeProvider.modelName ?? "unknown",
+      generatedAt: nowIso,
+      lastGeneratedScope: "full",
+      lastGeneratedSectionKey: null,
+      lastAiSnapshot: {
+        scriptPackage,
+        publishingAssets,
+        capturedAt: nowIso,
+      },
+    };
+
+    const hookText = scriptPackage.sections[0]?.text ?? existing.hook;
+    const ctaText = scriptPackage.sections[5]?.text ?? existing.cta;
+    const materializedScript = materializeFullScriptText(scriptPackage.sections);
+
+    const updated = await db.masterContent.update({
+      where: { id: existing.id },
+      data: {
+        briefJson: JSON.stringify(brief),
+        scriptPackageJson: JSON.stringify(scriptPackage),
+        publishingAssetsJson: JSON.stringify(publishingAssets),
+        generationMetaJson: JSON.stringify(generationMeta),
+        hook: hookText,
+        cta: ctaText,
+        script: materializedScript,
+        status: "scripted",
+        reviewStatus: "in_review",
+      },
+    });
+
+    return { ok: true, item: toStudioContentItem(updated) };
+  }
+
+  await logger.error("ai", "Content Studio full generation failed after retry", {
+    masterContentId: existing.id,
+    accountId: existing.accountId,
+    error: lastError,
+  });
+
+  return {
+    ok: false,
+    error: lastError || "Script generation failed after retry.",
+    code: retryFailedWithValidation ? "invalid_output" : "generation_failed",
+  };
+}
+
+export async function regenerateScriptSectionForMasterContent(
+  masterContentId: string,
+  accountIdsScope: readonly string[],
+  input: { sectionKey: ScriptSectionKey; instruction?: string },
+  provider?: ContentStudioAIProvider
+): Promise<StudioMutationResult> {
+  if (accountIdsScope.length === 0) {
+    return {
+      ok: false,
+      error: "No active workspace account is available in scope.",
+      code: "forbidden",
+    };
+  }
+
+  const existing = await loadScopedMasterContent(masterContentId, accountIdsScope);
+  if (!existing) {
+    return {
+      ok: false,
+      error: "Content draft not found in the active workspace scope.",
+      code: "not_found",
+    };
+  }
+
+  const currentScript = parseScriptPackageJson(existing.scriptPackageJson);
+  if (!currentScript) {
+    return {
+      ok: false,
+      error: "Generate a full script first before regenerating an individual section.",
+      code: "missing_script",
+    };
+  }
+
+  const brief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const sourceContext = parseSourceContextJson(existing.sourceContextJson);
+
+  let activeProvider: ContentStudioAIProvider;
+  try {
+    activeProvider = provider ?? getConfiguredStudioProvider();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "AI provider unavailable",
+      code: "generation_failed",
+    };
+  }
+
+  const systemPrompt = studioSectionRegenerationSystemPrompt(brief);
+  let lastError = "";
+  let retryFailedWithValidation = false;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let raw: unknown;
+    try {
+      raw = await activeProvider.regenerateScriptSection(
+        systemPrompt,
+        buildSectionRegenerationUserMessage({
+          title: existing.title,
+          topic: existing.topic,
+          contentPillar: existing.contentPillar,
+          coreIdea: existing.coreIdea,
+          brief,
+          sourceContext,
+          currentSections: currentScript.sections,
+          targetSectionKey: input.sectionKey,
+          instruction: input.instruction,
+          retryHint: attempt > 0 ? lastError : undefined,
+        })
+      );
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        await logger.error("ai", "Content Studio section regeneration hit quota/rate limit", {
+          masterContentId: existing.id,
+          accountId: existing.accountId,
+          sectionKey: input.sectionKey,
+        });
+        return {
+          ok: false,
+          error: err.message,
+          code: "quota_exceeded",
+        };
+      }
+      lastError = err instanceof Error ? err.message : String(err);
+      retryFailedWithValidation = false;
+      continue;
+    }
+
+    const parsedOutput = SectionRegenerationOutputSchema.safeParse(raw);
+    if (!parsedOutput.success) {
+      lastError = parsedOutput.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; ");
+      retryFailedWithValidation = true;
+      continue;
+    }
+
+    if (parsedOutput.data.key !== input.sectionKey) {
+      lastError = `Expected section key "${input.sectionKey}" but received "${parsedOutput.data.key}".`;
+      retryFailedWithValidation = true;
+      continue;
+    }
+
+    const nowIso = new Date().toISOString();
+    const updatedSectionInputs = currentScript.sections.map((section) => {
+      if (section.key !== input.sectionKey) {
+        // Keep all 5 sibling sections (text, deliveryNotes, source, updatedAt,
+        // and original duration estimate) untouched.
+        return {
+          key: section.key,
+          label: section.label,
+          text: section.text,
+          startSec: section.startSec,
+          endSec: section.endSec,
+          deliveryNotes: section.deliveryNotes ?? null,
+          source: section.source,
+          updatedAt: section.updatedAt,
+        };
+      }
+      return {
+        key: section.key,
+        label: section.label,
+        text: parsedOutput.data.text,
+        estimatedSec: parsedOutput.data.estimatedSec,
+        deliveryNotes: parsedOutput.data.deliveryNotes ?? section.deliveryNotes ?? null,
+        source: "ai" as const,
+        updatedAt: nowIso,
+      };
+    });
+
+    const nextScriptPackage = normalizeBeatTimings(
+      updatedSectionInputs,
+      brief.targetDurationSec
+    );
+
+    const existingMeta = parseGenerationMetaJson(existing.generationMetaJson);
+    const existingAssets = parsePublishingAssetsJson(existing.publishingAssetsJson);
+    const nextMeta: GenerationMeta = {
+      modelProvider: activeProvider.modelProvider ?? existingMeta?.modelProvider ?? "google",
+      modelName: activeProvider.modelName ?? existingMeta?.modelName ?? "unknown",
+      generatedAt: nowIso,
+      lastGeneratedScope: "section",
+      lastGeneratedSectionKey: input.sectionKey,
+      lastAiSnapshot: existingAssets
+        ? {
+            scriptPackage: nextScriptPackage,
+            publishingAssets: existingAssets,
+            capturedAt: nowIso,
+          }
+        : existingMeta?.lastAiSnapshot,
+    };
+
+    const nextReviewStatus =
+      existing.reviewStatus === "approved" || existing.reviewStatus === "not_started"
+        ? "in_review"
+        : existing.reviewStatus;
+
+    const updated = await db.masterContent.update({
+      where: { id: existing.id },
+      data: {
+        scriptPackageJson: JSON.stringify(nextScriptPackage),
+        generationMetaJson: JSON.stringify(nextMeta),
+        hook: nextScriptPackage.sections[0]?.text ?? existing.hook,
+        cta: nextScriptPackage.sections[5]?.text ?? existing.cta,
+        script: materializeFullScriptText(nextScriptPackage.sections),
+        status: existing.status === "idea" || existing.status === "ready" ? "scripted" : existing.status,
+        reviewStatus: nextReviewStatus,
+      },
+    });
+
+    return { ok: true, item: toStudioContentItem(updated) };
+  }
+
+  await logger.error("ai", "Content Studio section regeneration failed after retry", {
+    masterContentId: existing.id,
+    accountId: existing.accountId,
+    sectionKey: input.sectionKey,
+    error: lastError,
+  });
+
+  return {
+    ok: false,
+    error: lastError || "Section regeneration failed after retry.",
+    code: retryFailedWithValidation ? "invalid_output" : "generation_failed",
+  };
+}
+
+export async function regenerateCaptionForMasterContent(
+  masterContentId: string,
+  accountIdsScope: readonly string[],
+  provider?: ContentStudioAIProvider
+): Promise<StudioMutationResult> {
+  if (accountIdsScope.length === 0) {
+    return {
+      ok: false,
+      error: "No active workspace account is available in scope.",
+      code: "forbidden",
+    };
+  }
+
+  const existing = await loadScopedMasterContent(masterContentId, accountIdsScope);
+  if (!existing) {
+    return {
+      ok: false,
+      error: "Content draft not found in the active workspace scope.",
+      code: "not_found",
+    };
+  }
+
+  const currentScript = parseScriptPackageJson(existing.scriptPackageJson);
+  if (!currentScript) {
+    return {
+      ok: false,
+      error: "Generate a full script first before regenerating captions.",
+      code: "missing_script",
+    };
+  }
+
+  const existingAssets = parsePublishingAssetsJson(existing.publishingAssetsJson);
+  if (!existingAssets) {
+    return {
+      ok: false,
+      error: "Generate full script & publishing assets first.",
+      code: "missing_script",
+    };
+  }
+
+  const brief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const sourceContext = parseSourceContextJson(existing.sourceContextJson);
+
+  let activeProvider: ContentStudioAIProvider;
+  try {
+    activeProvider = provider ?? getConfiguredStudioProvider();
+  } catch (err) {
+    return {
+      ok: false,
+      error: err instanceof Error ? err.message : "AI provider unavailable",
+      code: "generation_failed",
+    };
+  }
+
+  const systemPrompt = studioCaptionRegenerationSystemPrompt(brief);
+  let lastError = "";
+  let retryFailedWithValidation = false;
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let raw: unknown;
+    try {
+      raw = await activeProvider.regenerateCaptionPackage(
+        systemPrompt,
+        buildCaptionRegenerationUserMessage({
+          title: existing.title,
+          topic: existing.topic,
+          contentPillar: existing.contentPillar,
+          coreIdea: existing.coreIdea,
+          brief,
+          sourceContext,
+          currentSections: currentScript.sections,
+          retryHint: attempt > 0 ? lastError : undefined,
+        })
+      );
+    } catch (err) {
+      if (err instanceof QuotaExceededError) {
+        await logger.error("ai", "Content Studio caption regeneration hit quota/rate limit", {
+          masterContentId: existing.id,
+          accountId: existing.accountId,
+        });
+        return {
+          ok: false,
+          error: err.message,
+          code: "quota_exceeded",
+        };
+      }
+      lastError = err instanceof Error ? err.message : String(err);
+      retryFailedWithValidation = false;
+      continue;
+    }
+
+    const parsedOutput = CaptionRegenerationOutputSchema.safeParse(raw);
+    if (!parsedOutput.success) {
+      lastError = parsedOutput.error.issues
+        .map((issue) => `${issue.path.join(".")}: ${issue.message}`)
+        .join("; ");
+      retryFailedWithValidation = true;
+      continue;
+    }
+
+    const nowIso = new Date().toISOString();
+    const remainingEditedFields = (existingAssets.editedFields ?? []).filter(
+      (field) => field !== "caption" && field !== "alternativeCaption"
+    );
+    const nextAssets: PublishingAssets = {
+      ...existingAssets,
+      caption: parsedOutput.data.caption,
+      alternativeCaption: parsedOutput.data.alternativeCaption,
+      source: remainingEditedFields.length > 0 ? "edited" : "ai",
+      editedFields: remainingEditedFields,
+    };
+
+    const existingMeta = parseGenerationMetaJson(existing.generationMetaJson);
+    const snapshotBaseAssets = existingMeta?.lastAiSnapshot?.publishingAssets ?? existingAssets;
+    const nextSnapshotAssets: PublishingAssets = {
+      ...snapshotBaseAssets,
+      caption: parsedOutput.data.caption,
+      alternativeCaption: parsedOutput.data.alternativeCaption,
+      source: "ai",
+      editedFields: [],
+    };
+    const nextMeta: GenerationMeta = {
+      modelProvider: activeProvider.modelProvider ?? existingMeta?.modelProvider ?? "google",
+      modelName: activeProvider.modelName ?? existingMeta?.modelName ?? "unknown",
+      generatedAt: nowIso,
+      lastGeneratedScope: "caption",
+      lastGeneratedSectionKey: null,
+      lastAiSnapshot: {
+        scriptPackage: existingMeta?.lastAiSnapshot?.scriptPackage ?? currentScript,
+        publishingAssets: nextSnapshotAssets,
+        capturedAt: nowIso,
+      },
+    };
+
+    const updated = await db.masterContent.update({
+      where: { id: existing.id },
+      data: {
+        publishingAssetsJson: JSON.stringify(nextAssets),
+        generationMetaJson: JSON.stringify(nextMeta),
+      },
+    });
+
+    return { ok: true, item: toStudioContentItem(updated) };
+  }
+
+  await logger.error("ai", "Content Studio caption regeneration failed after retry", {
+    masterContentId: existing.id,
+    accountId: existing.accountId,
+    error: lastError,
+  });
+
+  return {
+    ok: false,
+    error: lastError || "Caption regeneration failed after retry.",
+    code: retryFailedWithValidation ? "invalid_output" : "generation_failed",
+  };
+}
+
+export async function saveManualStudioEdits(
+  masterContentId: string,
+  accountIdsScope: readonly string[],
+  patch: ManualStudioEditPatch,
+  expectedUpdatedAt?: string | Date | null
+): Promise<StudioMutationResult> {
+  if (accountIdsScope.length === 0) {
+    return {
+      ok: false,
+      error: "No active workspace account is available in scope.",
+      code: "forbidden",
+    };
+  }
+
+  const existing = await loadScopedMasterContent(masterContentId, accountIdsScope);
+  if (!existing) {
+    return {
+      ok: false,
+      error: "Content draft not found in the active workspace scope.",
+      code: "not_found",
+    };
+  }
+
+  if (expectedUpdatedAt) {
+    const expectedTime = new Date(expectedUpdatedAt).getTime();
+    if (Number.isNaN(expectedTime) || expectedTime !== existing.updatedAt.getTime()) {
+      return {
+        ok: false,
+        error: "This draft has newer saved changes. Reload the latest version before saving.",
+        code: "conflict",
+        latestUpdatedAt: existing.updatedAt.toISOString(),
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const currentBrief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const nextBriefParsed = StudioBriefSchema.safeParse(
+    patch.brief
+      ? createDefaultStudioBrief({ ...currentBrief, ...patch.brief })
+      : currentBrief
+  );
+  if (!nextBriefParsed.success) {
+    return {
+      ok: false,
+      error: nextBriefParsed.error.issues[0]?.message ?? "Invalid brief settings",
+      code: "validation_error",
+    };
+  }
+  const nextBrief = nextBriefParsed.data;
+
+  const currentScript = parseScriptPackageJson(existing.scriptPackageJson);
+  let nextScriptPackage: ScriptPackage | null = currentScript;
+  let nextHook = existing.hook;
+  let nextCta = existing.cta;
+  let nextScriptText = existing.script;
+
+  if (patch.sections && patch.sections.length > 0) {
+    if (!currentScript) {
+      return {
+        ok: false,
+        error: "Generate a full script before editing individual script sections.",
+        code: "missing_script",
+      };
+    }
+
+    const patchByKey = new Map(patch.sections.map((s) => [s.key, s]));
+    const mergedSections = currentScript.sections.map((existingSection: ScriptSection) => {
+      const edit = patchByKey.get(existingSection.key);
+      if (!edit) {
+        return {
+          key: existingSection.key,
+          label: existingSection.label,
+          text: existingSection.text,
+          startSec: existingSection.startSec,
+          endSec: existingSection.endSec,
+          deliveryNotes: existingSection.deliveryNotes ?? null,
+          source: existingSection.source,
+          updatedAt: existingSection.updatedAt,
+        };
+      }
+
+      const trimmedText = edit.text.trim();
+      const nextNotes =
+        edit.deliveryNotes !== undefined
+          ? edit.deliveryNotes?.trim() || null
+          : existingSection.deliveryNotes ?? null;
+      const didChange =
+        trimmedText !== existingSection.text ||
+        nextNotes !== (existingSection.deliveryNotes ?? null);
+
+      return {
+        key: existingSection.key,
+        label: existingSection.label,
+        text: trimmedText,
+        // Preserve untouched duration hint only when text did not change;
+        // when text changed, compute realistic word estimate from the new text.
+        estimatedSec: didChange
+          ? undefined
+          : existingSection.endSec - existingSection.startSec,
+        deliveryNotes: nextNotes,
+        source: didChange ? ("edited" as const) : existingSection.source,
+        updatedAt: didChange ? nowIso : existingSection.updatedAt,
+      };
+    });
+
+    try {
+      nextScriptPackage = normalizeBeatTimings(
+        mergedSections,
+        nextBrief.targetDurationSec
+      );
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Invalid script sections",
+        code: "validation_error",
+      };
+    }
+
+    nextHook = nextScriptPackage.sections[0]?.text ?? nextHook;
+    nextCta = nextScriptPackage.sections[5]?.text ?? nextCta;
+    nextScriptText = materializeFullScriptText(nextScriptPackage.sections);
+  } else if (currentScript && patch.brief) {
+    // Recalculate drift warning against new brief targetDurationSec
+    nextScriptPackage = normalizeBeatTimings(
+      currentScript.sections.map((s) => ({
+        key: s.key,
+        label: s.label,
+        text: s.text,
+        startSec: s.startSec,
+        endSec: s.endSec,
+        deliveryNotes: s.deliveryNotes ?? null,
+        source: s.source,
+        updatedAt: s.updatedAt,
+      })),
+      nextBrief.targetDurationSec
+    );
+  }
+
+  let nextPublishingAssets = parsePublishingAssetsJson(existing.publishingAssetsJson);
+  if (patch.publishingAssets) {
+    const baseAssets: PublishingAssets = nextPublishingAssets ?? {
+      caption: "Draft caption",
+      alternativeCaption: "Alternative draft caption",
+      primaryCta: nextCta ?? "Comment below",
+      keywords: ["ai automation"],
+      hashtags: ["#aiautomation"],
+      pinnedComment: "Share your thoughts below.",
+      source: "edited",
+      editedFields: [],
+    };
+
+    const editedSet = new Set<string>(baseAssets.editedFields ?? []);
+    const candidate = { ...baseAssets };
+    const assetKeys = [
+      "caption",
+      "alternativeCaption",
+      "primaryCta",
+      "keywords",
+      "hashtags",
+      "pinnedComment",
+    ] as const;
+
+    const normalizeAssetValue = (val: string | string[]) =>
+      Array.isArray(val) ? val.map((item) => item.trim()).filter(Boolean) : val.trim();
+
+    for (const field of assetKeys) {
+      const value = patch.publishingAssets[field];
+      if (value !== undefined) {
+        const prevNormalized = normalizeAssetValue(baseAssets[field]);
+        const nextNormalized = normalizeAssetValue(value);
+        const changed = Array.isArray(prevNormalized) && Array.isArray(nextNormalized)
+          ? prevNormalized.length !== nextNormalized.length ||
+            prevNormalized.some((item, idx) => item !== nextNormalized[idx])
+          : prevNormalized !== nextNormalized;
+
+        if (changed) {
+          (candidate as Record<string, unknown>)[field] = nextNormalized;
+          editedSet.add(field);
+        }
+      }
+    }
+    const nextEditedFields = [...editedSet];
+    candidate.source = nextEditedFields.length > 0 ? "edited" : baseAssets.source;
+    candidate.editedFields = nextEditedFields;
+
+    const parsedAssets = PublishingAssetsOutputSchema.safeParse(candidate);
+    if (!parsedAssets.success) {
+      return {
+        ok: false,
+        error: parsedAssets.error.issues[0]?.message ?? "Invalid publishing assets",
+        code: "validation_error",
+      };
+    }
+
+    nextPublishingAssets = {
+      ...parsedAssets.data,
+      source: candidate.source,
+      editedFields: nextEditedFields,
+    };
+  }
+
+  const nextTitle =
+    patch.title !== undefined ? patch.title.trim() : existing.title;
+  if (!nextTitle) {
+    return {
+      ok: false,
+      error: "Title cannot be empty.",
+      code: "validation_error",
+    };
+  }
+
+  const updated = await db.masterContent.update({
+    where: { id: existing.id },
+    data: {
+      title: nextTitle,
+      topic: patch.topic !== undefined ? patch.topic?.trim() || null : existing.topic,
+      contentPillar:
+        patch.contentPillar !== undefined
+          ? patch.contentPillar?.trim() || null
+          : existing.contentPillar,
+      coreIdea:
+        patch.coreIdea !== undefined
+          ? patch.coreIdea?.trim() || null
+          : existing.coreIdea,
+      briefJson: JSON.stringify(nextBrief),
+      scriptPackageJson: nextScriptPackage
+        ? JSON.stringify(nextScriptPackage)
+        : existing.scriptPackageJson,
+      publishingAssetsJson: nextPublishingAssets
+        ? JSON.stringify(nextPublishingAssets)
+        : existing.publishingAssetsJson,
+      hook: nextHook,
+      cta: nextCta,
+      script: nextScriptText,
+      // Explicitly never mutate `sourceContextJson` or `generationMetaJson.lastAiSnapshot`.
+    },
+  });
+
+  return { ok: true, item: toStudioContentItem(updated) };
+}
+
+export async function updateMasterContentReviewStatus(
+  masterContentId: string,
+  accountIdsScope: readonly string[],
+  decision: "approve" | "request_changes"
+): Promise<StudioMutationResult> {
+  if (accountIdsScope.length === 0) {
+    return {
+      ok: false,
+      error: "No active workspace account is available in scope.",
+      code: "forbidden",
+    };
+  }
+
+  const existing = await loadScopedMasterContent(masterContentId, accountIdsScope);
+  if (!existing) {
+    return {
+      ok: false,
+      error: "Content draft not found in the active workspace scope.",
+      code: "not_found",
+    };
+  }
+
+  // Review workflow only — NEVER triggers publishing.
+  const updated = await db.masterContent.update({
+    where: { id: existing.id },
+    data:
+      decision === "approve"
+        ? {
+            reviewStatus: "approved",
+            status: "ready",
+            reviewedAt: new Date(),
+          }
+        : {
+            reviewStatus: "changes_requested",
+            status: "scripted",
+            reviewedAt: new Date(),
+          },
+  });
+
+  return { ok: true, item: toStudioContentItem(updated) };
+}
+
+export async function listStudioContent(
+  accountIdsScope: readonly string[],
+  filters: ListStudioContentFilters = {}
+): Promise<StudioContentItem[]> {
+  if (accountIdsScope.length === 0) return [];
+
+  const search = filters.search?.trim();
+  const rows = await db.masterContent.findMany({
+    where: {
+      accountId: { in: [...accountIdsScope] },
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.reviewStatus ? { reviewStatus: filters.reviewStatus } : {}),
+      ...(filters.sourceKind ? { sourceKind: filters.sourceKind } : {}),
+      ...(search
+        ? {
+            OR: [
+              { title: { contains: search } },
+              { topic: { contains: search } },
+              { contentPillar: { contains: search } },
+            ],
+          }
+        : {}),
+    },
+    orderBy: { updatedAt: "desc" },
+  });
+
+  return rows.map(toStudioContentItem);
+}
+
+export async function getStudioContentById(
+  id: string,
+  accountIdsScope: readonly string[]
+): Promise<StudioContentItem | null> {
+  const row = await loadScopedMasterContent(id, accountIdsScope);
+  return row ? toStudioContentItem(row) : null;
+}

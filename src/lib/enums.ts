@@ -169,3 +169,47 @@ export const CREATOR_OBJECTIVES = [
   "AUDIENCE_GROWTH",
 ] as const;
 export type CreatorObjective = (typeof CREATOR_OBJECTIVES)[number];
+
+// Content Studio v1 (Phase 3) — pure application-level vocabularies for
+// MasterContent brief, script sections, and creator review workflow.
+export const STUDIO_SOURCE_KINDS = ["recommendation", "manual"] as const;
+export type StudioSourceKind = (typeof STUDIO_SOURCE_KINDS)[number];
+
+export const STUDIO_REVIEW_STATUSES = [
+  "not_started",
+  "in_review",
+  "approved",
+  "changes_requested",
+] as const;
+export type StudioReviewStatus = (typeof STUDIO_REVIEW_STATUSES)[number];
+
+export const STUDIO_LANGUAGES = [
+  "hinglish",
+  "english",
+  "hindi_english_mix",
+] as const;
+export type StudioLanguage = (typeof STUDIO_LANGUAGES)[number];
+
+export const STUDIO_TONES = [
+  "practical_direct",
+  "conversational_casual",
+  "founder_story",
+  "educational_breakdown",
+] as const;
+export type StudioTone = (typeof STUDIO_TONES)[number];
+
+export const STUDIO_DURATION_PRESETS = ["30s", "45_60s", "60_90s"] as const;
+export type StudioDurationPreset = (typeof STUDIO_DURATION_PRESETS)[number];
+
+export const STUDIO_FORMATS = ["talking_head_reel"] as const;
+export type StudioFormat = (typeof STUDIO_FORMATS)[number];
+
+export const SCRIPT_SECTION_KEYS = [
+  "hook",
+  "problem",
+  "context",
+  "core_explanation",
+  "practical_example",
+  "cta",
+] as const;
+export type ScriptSectionKey = (typeof SCRIPT_SECTION_KEYS)[number];

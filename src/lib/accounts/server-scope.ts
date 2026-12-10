@@ -16,10 +16,20 @@ export interface ServerAccountRecord {
   createdAt: Date;
 }
 
+async function readRequestedDataModeCookie(): Promise<string | null> {
+  try {
+    const cookieStore = await cookies();
+    return cookieStore.get(DATA_MODE_COOKIE)?.value ?? null;
+  } catch {
+    // No Next.js request store when invoked directly in unit tests.
+    return null;
+  }
+}
+
 export async function getServerDataScope(
   overrideMode?: string | null
 ): Promise<ResolvedDataScope<ServerAccountRecord>> {
-  const [accounts, cookieStore] = await Promise.all([
+  const [accounts, cookieMode] = await Promise.all([
     db.account.findMany({
       orderBy: { createdAt: "asc" },
       select: {
@@ -36,9 +46,9 @@ export async function getServerDataScope(
         createdAt: true,
       },
     }),
-    cookies(),
+    overrideMode !== undefined ? Promise.resolve(null) : readRequestedDataModeCookie(),
   ]);
 
-  const requestedMode = overrideMode ?? cookieStore.get(DATA_MODE_COOKIE)?.value ?? null;
+  const requestedMode = overrideMode ?? cookieMode;
   return resolveDataMode(accounts, requestedMode);
 }

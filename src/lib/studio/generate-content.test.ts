@@ -1,0 +1,469 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { db } from "@/lib/db";
+import { QuotaExceededError } from "@/lib/ai/provider";
+import { createFixture } from "@/test-utils/fixture";
+import {
+  ScriptedStudioProvider,
+  makeScriptedCaptionResponse,
+} from "@/test-utils/scripted-studio-provider";
+import {
+  createManualContentDraft,
+  createRecommendationIdeaDraft,
+  generateFullScriptForMasterContent,
+  getStudioContentById,
+  listStudioContent,
+  regenerateCaptionForMasterContent,
+  regenerateScriptSectionForMasterContent,
+  saveManualStudioEdits,
+  updateMasterContentReviewStatus,
+} from "./generate-content";
+
+function validFullAiOutput(prefix = "AI") {
+  return {
+    sections: [
+      {
+        key: "hook",
+        text: `${prefix}: WhatsApp webhook timeout se duplicate leads kaise rokein?`,
+        estimatedSec: 5,
+        deliveryNotes: "Punchy opening, direct eye contact.",
+      },
+      {
+        key: "problem",
+        text: `${prefix}: Jab server slow respond karta hai, webhook same payload dobara bhejta hai.`,
+        estimatedSec: 8,
+      },
+      {
+        key: "context",
+        text: `${prefix}: Bina deduplication ke aapka workflow har retry ko naya customer samajhta hai.`,
+        estimatedSec: 8,
+      },
+      {
+        key: "core_explanation",
+        text: `${prefix}: Iske liye webhook ke turant baad message ID ko store mein check karo. Agar ID pehle se exist karti hai toh execution yahin stop kar do. Naya message ho tabhi agent aur CRM update run karo.`,
+        estimatedSec: 17,
+      },
+      {
+        key: "practical_example",
+        text: `${prefix}: Jaise ek clinic booking flow mein network lag aaya, toh patient ko sirf ek hi confirmation message jaata hai.`,
+        estimatedSec: 12,
+      },
+      {
+        key: "cta",
+        text: `${prefix}: Agar node structure dekhna hai toh comments mein WEBHOOK likho.`,
+        estimatedSec: 5,
+      },
+    ],
+    publishingAssets: {
+      caption: `${prefix} caption: Stop duplicate WhatsApp replies using message-ID idempotency in n8n.`,
+      alternativeCaption: `${prefix} alt caption: Simple deduplication pattern for reliable WhatsApp AI agents.`,
+      primaryCta: "Comments mein WEBHOOK likho.",
+      keywords: ["n8n", "whatsapp ai agent", "webhook"],
+      hashtags: ["#n8n", "#whatsappautomation", "#aiagents"],
+      pinnedComment: "Aap webhook retries handle karne ke liye kaunsa store use karte ho?",
+    },
+  };
+}
+
+async function cleanupAccountMasterContent(accountId: string) {
+  await db.masterContent.deleteMany({ where: { accountId } });
+}
+
+test("recommendation-to-script preserves immutable sourceContextJson across generation and edits", async () => {
+  const fixture = await createFixture();
+  try {
+    const context = {
+      topic: "n8n WhatsApp Webhook Deduplication",
+      evidenceBasis: "6 comments asked about duplicate WhatsApp messages.",
+      whyAudienceWantsIt: "Builders hit repeated messages on slow networks.",
+      underlyingProblem: "Missing idempotency check on incoming webhooks.",
+      suggestedAngle: "Message-ID cache check before AI agent node.",
+      suggestedHook: "Ek hi WhatsApp reply teen baar jaa raha hai?",
+      demandStrength: 84,
+      businessRelevance: 45,
+      sourceDemandKeys: ["text:whatsapp"],
+      evidence: [
+        {
+          demandLabel: "WhatsApp duplicate replies",
+          supportingCommentCount: 6,
+          uniqueAudienceCount: 5,
+          representativeComments: [
+            { interactionId: "i-1", authorUsername: "rohit", text: "Bhai same reply 2 baar jaata hai" },
+          ],
+        },
+      ],
+    };
+
+    const draft = await createRecommendationIdeaDraft(fixture.account.id, context);
+    assert.equal(draft.sourceKind, "recommendation");
+    assert.equal(draft.status, "idea");
+    assert.equal(draft.reviewStatus, "not_started");
+    assert.equal(draft.scriptPackage, null);
+    assert.ok(draft.sourceContext);
+    assert.equal(draft.sourceContext!.demandStrength, 84);
+
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("Full")],
+    });
+    const generated = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider
+    );
+    assert.equal(generated.ok, true);
+    if (!generated.ok) return;
+
+    assert.equal(generated.item.status, "scripted");
+    assert.equal(generated.item.reviewStatus, "in_review");
+    assert.equal(generated.item.scriptPackage?.sections.length, 6);
+    assert.ok(generated.item.script?.includes("[Hook · 0s–"));
+    assert.equal(generated.item.hook, generated.item.scriptPackage?.sections[0].text);
+    assert.equal(generated.item.cta, generated.item.scriptPackage?.sections[5].text);
+    assert.ok(generated.item.generationMeta?.lastAiSnapshot);
+
+    // Edit manually and verify sourceContextJson + lastAiSnapshot remain intact
+    const saved = await saveManualStudioEdits(
+      draft.id,
+      [fixture.account.id],
+      {
+        sections: [{ key: "problem", text: "Manually edited problem description here." }],
+      },
+      generated.item.updatedAt
+    );
+    assert.equal(saved.ok, true);
+    if (!saved.ok) return;
+
+    const rawRow = await db.masterContent.findUniqueOrThrow({ where: { id: draft.id } });
+    assert.equal(rawRow.sourceContextJson, JSON.stringify(draft.sourceContext));
+    assert.ok(
+      saved.item.generationMeta?.lastAiSnapshot?.scriptPackage.sections[1].text.startsWith("Full:"),
+      "lastAiSnapshot must preserve AI version for recovery after manual edits"
+    );
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("manual topic creation applies Hinglish + 45_60s (55s) defaults", async () => {
+  const fixture = await createFixture();
+  try {
+    const created = await createManualContentDraft(
+      fixture.account.id,
+      {},
+      "AI Calling Agent Prompt Structure",
+      "Voice AI"
+    );
+
+    assert.equal(created.sourceKind, "manual");
+    assert.equal(created.status, "idea");
+    assert.equal(created.reviewStatus, "not_started");
+    assert.equal(created.sourceContext, null);
+    assert.equal(created.brief.language, "hinglish");
+    assert.equal(created.brief.durationPreset, "45_60s");
+    assert.equal(created.brief.targetDurationSec, 55);
+    assert.equal(created.brief.format, "talking_head_reel");
+    assert.equal(created.contentPillar, "Voice AI");
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("single-section regeneration preserves all 5 sibling sections and user edits", async () => {
+  const fixture = await createFixture();
+  try {
+    const draft = await createManualContentDraft(fixture.account.id, {}, "Agent Tool Calling");
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("Initial")],
+      sectionResponses: [
+        {
+          key: "hook",
+          text: "Regenerated hook line specifically targeting n8n builders.",
+          estimatedSec: 6,
+          deliveryNotes: "Slow down on n8n builders.",
+        },
+      ],
+    });
+
+    const generated = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider
+    );
+    assert.equal(generated.ok, true);
+    if (!generated.ok) return;
+
+    // User edits core_explanation with long custom text (testing no shrinking + drift warning)
+    const longCustomExplanation = new Array(130).fill("custom").join(" ");
+    const edited = await saveManualStudioEdits(draft.id, [fixture.account.id], {
+      sections: [{ key: "core_explanation", text: longCustomExplanation }],
+    });
+    assert.equal(edited.ok, true);
+    if (!edited.ok) return;
+
+    const regen = await regenerateScriptSectionForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      { sectionKey: "hook", instruction: "Make it sharper" },
+      provider
+    );
+    assert.equal(regen.ok, true);
+    if (!regen.ok) return;
+
+    const sections = regen.item.scriptPackage!.sections;
+    assert.equal(sections[0].key, "hook");
+    assert.equal(sections[0].text, "Regenerated hook line specifically targeting n8n builders.");
+    assert.equal(sections[0].source, "ai");
+
+    // Sibling edited section must remain intact and NOT shrunk
+    const core = sections.find((s) => s.key === "core_explanation")!;
+    assert.equal(core.text, longCustomExplanation);
+    assert.equal(core.source, "edited");
+    assert.ok(core.endSec - core.startSec >= 35, "edited sibling section must not be shrunk");
+    assert.ok(regen.item.scriptPackage!.durationWarning, "should warn when total duration drifts");
+
+    // Other 4 AI sections remain unchanged
+    assert.equal(sections[1].text, generated.item.scriptPackage!.sections[1].text);
+    assert.equal(sections[5].text, generated.item.scriptPackage!.sections[5].text);
+
+    // Prompt included all 6 sections + [TARGET_SECTION] + instruction
+    assert.equal(provider.sectionCalls.length, 1);
+    assert.ok(provider.sectionCalls[0].userMessage.includes("[TARGET_SECTION]"));
+    assert.ok(provider.sectionCalls[0].userMessage.includes("Make it sharper"));
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("caption regeneration reads current edited script and preserves primaryCta, keywords, hashtags, and pinnedComment", async () => {
+  const fixture = await createFixture();
+  try {
+    const draft = await createManualContentDraft(fixture.account.id, {}, "CRM Sync");
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("V1")],
+      captionResponses: [
+        makeScriptedCaptionResponse({
+          caption: "Updated caption reflecting edited CRM sync script.",
+          alternativeCaption: "Alt caption for CRM sync.",
+        }),
+      ],
+    });
+
+    const gen = await generateFullScriptForMasterContent(draft.id, [fixture.account.id], provider);
+    assert.equal(gen.ok, true);
+    if (!gen.ok) return;
+
+    const initialAssets = gen.item.publishingAssets!;
+
+    // Save edited CTA + edited primaryCta, keywords, hashtags, pinnedComment,
+    // while passing caption unchanged — only actually modified fields must enter editedFields.
+    const edited = await saveManualStudioEdits(draft.id, [fixture.account.id], {
+      sections: [{ key: "cta", text: "Comment CRM for the exact steps." }],
+      publishingAssets: {
+        caption: initialAssets.caption, // unchanged!
+        primaryCta: "Custom edited CTA: Comment CRM",
+        keywords: ["custom crm", "webhook"],
+        hashtags: ["#customcrm", "#n8n"],
+        pinnedComment: "Custom pinned comment: Kaunsa CRM use karte ho?",
+      },
+    });
+    assert.equal(edited.ok, true);
+    if (!edited.ok) return;
+
+    assert.deepEqual(
+      edited.item.publishingAssets?.editedFields.sort(),
+      ["hashtags", "keywords", "pinnedComment", "primaryCta"],
+      "unchanged caption must not be marked edited"
+    );
+
+    // Also edit caption once so we verify caption regen clears caption/alternativeCaption
+    // from editedFields while keeping the other 4 edited fields intact.
+    const editedCaption = await saveManualStudioEdits(draft.id, [fixture.account.id], {
+      publishingAssets: {
+        caption: "Manual caption before regen",
+        primaryCta: "Custom edited CTA: Comment CRM", // unchanged from previous save
+      },
+    });
+    assert.equal(editedCaption.ok, true);
+    if (!editedCaption.ok) return;
+    assert.ok(editedCaption.item.publishingAssets?.editedFields.includes("caption"));
+
+    const captionRes = await regenerateCaptionForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider
+    );
+    assert.equal(captionRes.ok, true);
+    if (!captionRes.ok) return;
+
+    assert.equal(provider.captionCalls.length, 1);
+    assert.ok(
+      provider.captionCalls[0].userMessage.includes("Comment CRM for the exact steps."),
+      "caption regeneration must read the latest edited script"
+    );
+    assert.equal(
+      captionRes.item.publishingAssets?.caption,
+      "Updated caption reflecting edited CRM sync script."
+    );
+    assert.equal(
+      captionRes.item.publishingAssets?.alternativeCaption,
+      "Alt caption for CRM sync."
+    );
+    assert.equal(
+      captionRes.item.publishingAssets?.primaryCta,
+      "Custom edited CTA: Comment CRM"
+    );
+    assert.deepEqual(captionRes.item.publishingAssets?.keywords, ["custom crm", "webhook"]);
+    assert.deepEqual(captionRes.item.publishingAssets?.hashtags, ["#customcrm", "#n8n"]);
+    assert.equal(
+      captionRes.item.publishingAssets?.pinnedComment,
+      "Custom pinned comment: Kaunsa CRM use karte ho?"
+    );
+    assert.equal(captionRes.item.publishingAssets?.source, "edited");
+    assert.deepEqual(
+      captionRes.item.publishingAssets?.editedFields.sort(),
+      ["hashtags", "keywords", "pinnedComment", "primaryCta"],
+      "caption regen must preserve non-caption editedFields and clear caption from editedFields"
+    );
+    assert.equal(
+      captionRes.item.scriptPackage?.sections[5].text,
+      "Comment CRM for the exact steps.",
+      "scriptPackage must remain untouched by caption regeneration"
+    );
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("optimistic updatedAt detects stale save conflicts", async () => {
+  const fixture = await createFixture();
+  try {
+    const draft = await createManualContentDraft(fixture.account.id, {}, "Conflict Check");
+    const staleTimestamp = draft.updatedAt;
+
+    // Ensure distinct timestamp millisecond on SQLite update
+    await new Promise((resolve) => setTimeout(resolve, 15));
+    const firstSave = await saveManualStudioEdits(
+      draft.id,
+      [fixture.account.id],
+      { title: "First Update" },
+      staleTimestamp
+    );
+    assert.equal(firstSave.ok, true);
+
+    const conflictingSave = await saveManualStudioEdits(
+      draft.id,
+      [fixture.account.id],
+      { title: "Stale Overwrite" },
+      staleTimestamp
+    );
+    assert.equal(conflictingSave.ok, false);
+    if (!conflictingSave.ok) {
+      assert.equal(conflictingSave.code, "conflict");
+      assert.ok(conflictingSave.latestUpdatedAt);
+    }
+
+    const latest = await getStudioContentById(draft.id, [fixture.account.id]);
+    assert.equal(latest?.title, "First Update");
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("retries once on malformed AI output and preserves draft on QuotaExceededError", async () => {
+  const fixture = await createFixture();
+  try {
+    const draft = await createManualContentDraft(fixture.account.id, {}, "Retry & Quota");
+
+    // 1) Malformed output first, valid on second attempt
+    const retryProvider = new ScriptedStudioProvider({
+      fullResponses: [
+        { sections: [{ key: "hook", text: "incomplete" }] },
+        validFullAiOutput("Recovered"),
+      ],
+    });
+    const recovered = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      retryProvider
+    );
+    assert.equal(recovered.ok, true);
+    assert.equal(retryProvider.fullCalls.length, 2);
+    assert.ok(retryProvider.fullCalls[1].userMessage.includes("failed validation"));
+
+    // 2) QuotaExceededError preserves already-saved scriptPackage intact
+    const quotaProvider = new ScriptedStudioProvider({
+      sectionResponses: [new QuotaExceededError("Gemini quota exhausted")],
+    });
+    const quotaRes = await regenerateScriptSectionForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      { sectionKey: "hook" },
+      quotaProvider
+    );
+    assert.equal(quotaRes.ok, false);
+    if (!quotaRes.ok) {
+      assert.equal(quotaRes.code, "quota_exceeded");
+    }
+
+    const afterQuota = await getStudioContentById(draft.id, [fixture.account.id]);
+    assert.ok(afterQuota?.scriptPackage?.sections[0].text.startsWith("Recovered:"));
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("review workflow transitions and strict account isolation", async () => {
+  const fixtureA = await createFixture();
+  const fixtureB = await createFixture();
+  try {
+    const draftA = await createManualContentDraft(fixtureA.account.id, {}, "Account A Draft");
+    const draftB = await createManualContentDraft(fixtureB.account.id, {}, "Account B Draft");
+
+    const listA = await listStudioContent([fixtureA.account.id]);
+    assert.equal(listA.length, 1);
+    assert.equal(listA[0].id, draftA.id);
+
+    // Account A cannot read or mutate Account B's draft
+    assert.equal(await getStudioContentById(draftB.id, [fixtureA.account.id]), null);
+    const crossEdit = await saveManualStudioEdits(draftB.id, [fixtureA.account.id], {
+      title: "Hijacked",
+    });
+    assert.equal(crossEdit.ok, false);
+    if (!crossEdit.ok) assert.equal(crossEdit.code, "not_found");
+
+    // Review transitions
+    const approved = await updateMasterContentReviewStatus(
+      draftA.id,
+      [fixtureA.account.id],
+      "approve"
+    );
+    assert.equal(approved.ok, true);
+    if (approved.ok) {
+      assert.equal(approved.item.reviewStatus, "approved");
+      assert.equal(approved.item.status, "ready");
+      assert.ok(approved.item.reviewedAt);
+    }
+
+    const requested = await updateMasterContentReviewStatus(
+      draftA.id,
+      [fixtureA.account.id],
+      "request_changes"
+    );
+    assert.equal(requested.ok, true);
+    if (requested.ok) {
+      assert.equal(requested.item.reviewStatus, "changes_requested");
+      assert.equal(requested.item.status, "scripted");
+    }
+  } finally {
+    await cleanupAccountMasterContent(fixtureA.account.id);
+    await cleanupAccountMasterContent(fixtureB.account.id);
+    await fixtureA.cleanup();
+    await fixtureB.cleanup();
+  }
+});

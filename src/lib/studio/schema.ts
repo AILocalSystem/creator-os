@@ -2,6 +2,12 @@
 // Content Studio v1. Never import `@/lib/db` or `@/lib/env` here.
 import { z } from "zod";
 import {
+  getCalendarDisplayState,
+  isNeedsReApproval,
+  type CalendarDisplayState,
+  type CalendarDisplayStateSubject,
+} from "@/lib/calendar/lifecycle";
+import {
   SCRIPT_SECTION_KEYS,
   SCRIPT_SECTION_LABELS,
   STUDIO_DURATION_DRIFT_TOLERANCE_SEC,
@@ -10,10 +16,18 @@ import {
   STUDIO_LANGUAGES,
   STUDIO_TONES,
   STUDIO_WORDS_PER_SECOND,
+  type CreatorTimezone,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioReviewStatus,
   type StudioSourceKind,
 } from "@/lib/studio/constants";
+
+export {
+  getCalendarDisplayState,
+  isNeedsReApproval,
+  type CalendarDisplayState,
+};
 
 export const SourceRepresentativeCommentSchema = z.object({
   interactionId: z.string().optional(),
@@ -333,6 +347,10 @@ export interface StudioContentItem {
   cta: string | null;
   script: string | null;
   status: string;
+  format: PlannerContentFormat;
+  seriesOrCampaign: string | null;
+  plannedFor: string | null;
+  plannedTimezone: CreatorTimezone | null;
   sourceKind: StudioSourceKind;
   sourceContext: SourceRecommendationContext | null;
   brief: StudioBrief;
@@ -343,6 +361,22 @@ export interface StudioContentItem {
   reviewedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type CalendarDisplayStateInput = CalendarDisplayStateSubject;
+
+export function isPastPlannedDate(
+  item: { plannedFor: string | Date | null; status: string },
+  now: Date = new Date()
+): boolean {
+  if (!item.plannedFor) return false;
+  if (item.status === "rejected" || item.status === "published") return false;
+  const plannedMs =
+    item.plannedFor instanceof Date
+      ? item.plannedFor.getTime()
+      : new Date(item.plannedFor).getTime();
+  if (!Number.isFinite(plannedMs)) return false;
+  return plannedMs < now.getTime();
 }
 
 export type StudioActionResult =

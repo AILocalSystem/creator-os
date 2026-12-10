@@ -19,6 +19,8 @@ import {
 import { ReviewAndSaveBar } from "@/components/studio/review-and-save-bar";
 import { ScriptSectionCard } from "@/components/studio/script-section-card";
 import { StudioErrorBanner } from "@/components/studio/studio-status-badges";
+import type { PlanSlotSuccessPayload } from "@/components/calendar/plan-slot-dialog";
+import { unscheduleMasterContentAction } from "@/app/studio/calendar/actions";
 import {
   generateFullScriptAction,
   regenerateCaptionAction,
@@ -27,6 +29,8 @@ import {
   setStudioReviewAction,
 } from "@/app/studio/actions";
 import {
+  PLANNER_CONTENT_FORMATS,
+  PLANNER_FORMAT_LABELS,
   SCRIPT_SECTION_KEYS,
   SCRIPT_SECTION_LABELS,
   STUDIO_DURATION_PRESETS,
@@ -38,6 +42,7 @@ import {
   STUDIO_LANGUAGE_LABELS,
   STUDIO_TONES,
   STUDIO_TONE_LABELS,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioDurationPreset,
   type StudioFormat,
@@ -55,6 +60,8 @@ interface DraftFormState {
   title: string;
   topic: string;
   contentPillar: string;
+  seriesOrCampaign: string;
+  plannerFormat: PlannerContentFormat;
   audience: string;
   objective: string;
   language: StudioLanguage;
@@ -91,6 +98,8 @@ function buildFormStateFromItem(item: StudioContentItem): DraftFormState {
     title: item.title,
     topic: item.topic ?? "",
     contentPillar: item.contentPillar ?? "",
+    seriesOrCampaign: item.seriesOrCampaign ?? "",
+    plannerFormat: item.format,
     audience: item.brief.audience,
     objective: item.brief.objective,
     language: item.brief.language,
@@ -129,6 +138,8 @@ export function StudioEditorWorkspace({
       draft.title !== savedItem.title ||
       draft.topic !== (savedItem.topic ?? "") ||
       draft.contentPillar !== (savedItem.contentPillar ?? "") ||
+      draft.seriesOrCampaign !== (savedItem.seriesOrCampaign ?? "") ||
+      draft.plannerFormat !== savedItem.format ||
       draft.audience !== savedItem.brief.audience ||
       draft.objective !== savedItem.brief.objective ||
       draft.language !== savedItem.brief.language ||
@@ -169,6 +180,8 @@ export function StudioEditorWorkspace({
   const hasUnsavedScriptOrBriefChanges = isMetaOrBriefDirty || dirtySectionKeys.length > 0;
   const isDirty = hasUnsavedScriptOrBriefChanges || isAssetsDirty;
   const isBusy = busyAction !== null;
+  const isReadOnlyLocked =
+    savedItem.status === "rejected" || savedItem.status === "published";
 
   const hasAnyEditedSection = useMemo(() => {
     if (!savedItem.scriptPackage) return false;
@@ -228,6 +241,8 @@ export function StudioEditorWorkspace({
       title: draft.title.trim(),
       topic: draft.topic.trim() || null,
       contentPillar: draft.contentPillar.trim() || null,
+      seriesOrCampaign: draft.seriesOrCampaign.trim() || null,
+      format: draft.plannerFormat,
       brief: buildBriefFromDraft(),
     };
 
@@ -307,6 +322,8 @@ export function StudioEditorWorkspace({
             title: draft.title.trim(),
             topic: draft.topic.trim() || null,
             contentPillar: draft.contentPillar.trim() || null,
+            seriesOrCampaign: draft.seriesOrCampaign.trim() || null,
+            format: draft.plannerFormat,
             brief: buildBriefFromDraft(),
           },
         });
@@ -446,9 +463,55 @@ export function StudioEditorWorkspace({
       setDraft(buildFormStateFromItem(res.item));
       setStatusNotice(
         decision === "approve"
-          ? "Script approved for manual production."
+          ? res.item.status === "scheduled"
+            ? "Script approved — status set to Scheduled for your planned IST slot."
+            : "Script approved for manual production."
           : "Marked as changes requested."
       );
+      router.refresh();
+    } finally {
+      setBusyAction(null);
+    }
+  }
+
+  function handlePlanSuccess(result: PlanSlotSuccessPayload) {
+    setErrorState(null);
+    setSavedItem(result.item);
+    setDraft(buildFormStateFromItem(result.item));
+    const conflictNote =
+      result.conflicts.length > 0
+        ? ` (${result.conflicts.length} same-day/near-time overlap noted on the calendar)`
+        : "";
+    setStatusNotice(
+      result.transition === "scheduled"
+        ? `Planned slot saved — status is Scheduled.${conflictNote}`
+        : result.transition === "rescheduled"
+          ? `Planned slot updated.${conflictNote}`
+          : `Tentative calendar slot saved.${conflictNote}`
+    );
+    router.refresh();
+  }
+
+  async function handleUnschedule() {
+    setErrorState(null);
+    setStatusNotice(null);
+    setBusyAction("unschedule");
+    try {
+      const res = await unscheduleMasterContentAction({
+        masterContentId: savedItem.id,
+        expectedUpdatedAt: savedItem.updatedAt,
+      });
+      if (!res.ok) {
+        setErrorState({
+          message: res.error,
+          code: res.code === "conflict" ? "conflict" : "validation_error",
+        });
+        return;
+      }
+      setSavedItem(res.item);
+      setDraft(buildFormStateFromItem(res.item));
+      setStatusNotice("Cleared planned calendar slot without deleting draft.");
+      router.refresh();
     } finally {
       setBusyAction(null);
     }
@@ -457,18 +520,27 @@ export function StudioEditorWorkspace({
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
       <ReviewAndSaveBar
-        status={savedItem.status}
-        reviewStatus={savedItem.reviewStatus}
-        sourceKind={savedItem.sourceKind}
+        savedItem={savedItem}
         accountUsername={accountUsername}
-        updatedAt={savedItem.updatedAt}
         isDirty={isDirty}
-        hasScriptPackage={Boolean(savedItem.scriptPackage)}
         busyAction={busyAction}
         onSaveDraft={handleSaveDraft}
         onRestoreLastSaved={handleRestoreLastSaved}
         onSetReview={handleSetReview}
+        onPlanSuccess={handlePlanSuccess}
+        onUnschedule={handleUnschedule}
       />
+
+      {isReadOnlyLocked && (
+        <div
+          role="note"
+          className="rounded-lg border bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground"
+        >
+          {savedItem.status === "rejected"
+            ? "This item is Archived (rejected). Restore it from Content Studio or Content Calendar before editing or regenerating."
+            : "Published content items are read-only inside Content Studio."}
+        </div>
+      )}
 
       {errorState && (
         <StudioErrorBanner
@@ -562,6 +634,59 @@ export function StudioEditorWorkspace({
                     maxLength={80}
                     disabled={isBusy}
                   />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="editor-series" className="text-xs font-medium text-muted-foreground">
+                    Series / Campaign
+                  </label>
+                  <Input
+                    id="editor-series"
+                    value={draft.seriesOrCampaign}
+                    onChange={(e) =>
+                      setDraft((prev) => ({ ...prev, seriesOrCampaign: e.target.value }))
+                    }
+                    placeholder="e.g., Weekly Automation Breakdown"
+                    maxLength={120}
+                    disabled={isBusy}
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label className="text-xs font-medium text-muted-foreground">
+                    Content Format
+                  </label>
+                  <Select
+                    value={draft.plannerFormat}
+                    onValueChange={(v) => {
+                      if (v && v in PLANNER_FORMAT_LABELS) {
+                        setDraft((prev) => ({
+                          ...prev,
+                          plannerFormat: v as PlannerContentFormat,
+                        }));
+                      }
+                    }}
+                    disabled={isBusy}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue>
+                        {(v: string | null) =>
+                          v && v in PLANNER_FORMAT_LABELS
+                            ? PLANNER_FORMAT_LABELS[v as PlannerContentFormat]
+                            : "Select format"
+                        }
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PLANNER_CONTENT_FORMATS.map((fmt) => (
+                        <SelectItem key={fmt} value={fmt}>
+                          {PLANNER_FORMAT_LABELS[fmt]}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -759,7 +884,7 @@ export function StudioEditorWorkspace({
                 <div>
                   <Button
                     type="button"
-                    disabled={isBusy}
+                    disabled={isBusy || isReadOnlyLocked}
                     onClick={() => void executeFullGeneration()}
                   >
                     {busyAction === "full_gen" ? (
@@ -798,7 +923,7 @@ export function StudioEditorWorkspace({
                   type="button"
                   size="sm"
                   variant="outline"
-                  disabled={isBusy}
+                  disabled={isBusy || isReadOnlyLocked}
                   onClick={handleFullGenerationClick}
                 >
                   {busyAction === "full_gen" ? (
@@ -864,7 +989,7 @@ export function StudioEditorWorkspace({
                       isLocallyEdited={isLocallyEdited}
                       hasUnsavedChangesAcrossDraft={isDirty}
                       isRegenerating={busyAction === `section:${section.key}`}
-                      isBusy={isBusy}
+                      isBusy={isBusy || isReadOnlyLocked}
                       onChangeText={(value) =>
                         setDraft((prev) => ({
                           ...prev,
@@ -918,7 +1043,7 @@ export function StudioEditorWorkspace({
                 hasUnsavedScriptOrBriefChanges={hasUnsavedScriptOrBriefChanges}
                 hasScriptPackage={Boolean(savedItem.scriptPackage)}
                 isRegenerating={busyAction === "caption"}
-                isBusy={isBusy}
+                isBusy={isBusy || isReadOnlyLocked}
                 onChangeAssets={(patch) =>
                   setDraft((prev) =>
                     prev.assets

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
-import { SCRIPT_SECTION_KEYS } from "@/lib/studio/constants";
+import { PLANNER_CONTENT_FORMATS, SCRIPT_SECTION_KEYS } from "@/lib/studio/constants";
 import {
   createManualContentDraft,
   generateFullScriptForMasterContent,
@@ -26,6 +26,8 @@ const CreateManualStudioContentSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   topic: z.string().trim().max(160).optional().nullable(),
   contentPillar: z.string().trim().max(80).optional().nullable(),
+  seriesOrCampaign: z.string().trim().max(120).optional().nullable(),
+  format: z.enum(PLANNER_CONTENT_FORMATS).optional(),
   coreIdea: z.string().trim().max(1000).optional().nullable(),
   brief: StudioBriefPatchSchema.optional(),
   generateNow: z.boolean().optional(),
@@ -53,6 +55,8 @@ const SaveStudioDraftSchema = z.object({
     title: z.string().trim().min(1, "Title cannot be empty").max(160).optional(),
     topic: z.string().trim().max(160).optional().nullable(),
     contentPillar: z.string().trim().max(80).optional().nullable(),
+    seriesOrCampaign: z.string().trim().max(120).optional().nullable(),
+    format: z.enum(PLANNER_CONTENT_FORMATS).optional(),
     coreIdea: z.string().trim().max(1000).optional().nullable(),
     brief: StudioBriefPatchSchema.optional(),
     sections: z
@@ -85,6 +89,7 @@ const SetStudioReviewSchema = z.object({
 function revalidateStudioPaths(masterContentId?: string) {
   try {
     revalidatePath("/studio");
+    revalidatePath("/studio/calendar");
     if (masterContentId) {
       revalidatePath(`/studio/${masterContentId}`);
     }
@@ -125,6 +130,8 @@ export async function createManualStudioContentAction(
       {
         topic: data.topic ?? data.title,
         coreIdea: data.coreIdea ?? null,
+        format: data.format,
+        seriesOrCampaign: data.seriesOrCampaign ?? null,
       }
     );
 

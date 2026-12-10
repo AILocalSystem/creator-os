@@ -3,7 +3,15 @@ import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
 import { QuotaExceededError } from "@/lib/ai/provider";
 import {
+  resolvePostApprovalEditPatch,
+  resolveReviewDecisionPatch,
+} from "@/lib/calendar/lifecycle";
+import {
+  PLANNER_CONTENT_FORMATS,
+  TIMEZONE_ALLOWLIST,
   createDefaultStudioBrief,
+  type CreatorTimezone,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioReviewStatus,
   type StudioSourceKind,
@@ -59,6 +67,8 @@ export interface ManualStudioEditPatch {
   title?: string;
   topic?: string | null;
   contentPillar?: string | null;
+  seriesOrCampaign?: string | null;
+  format?: PlannerContentFormat;
   coreIdea?: string | null;
   brief?: Partial<StudioBrief>;
   sections?: Array<{
@@ -83,7 +93,25 @@ export interface ListStudioContentFilters {
   search?: string;
 }
 
-function toStudioContentItem(row: MasterContent): StudioContentItem {
+function normalizePlannerFormat(raw: string | null | undefined): PlannerContentFormat {
+  if (raw && (PLANNER_CONTENT_FORMATS as readonly string[]).includes(raw)) {
+    return raw as PlannerContentFormat;
+  }
+  return "talking_head_reel";
+}
+
+function normalizePlannedTimezone(
+  raw: string | null | undefined,
+  plannedFor: Date | null
+): CreatorTimezone | null {
+  if (!plannedFor) return null;
+  if (raw && (TIMEZONE_ALLOWLIST as readonly string[]).includes(raw)) {
+    return raw as CreatorTimezone;
+  }
+  return null;
+}
+
+export function toStudioContentItem(row: MasterContent): StudioContentItem {
   const sourceKind: StudioSourceKind =
     row.sourceKind === "recommendation" ? "recommendation" : "manual";
   const reviewStatus: StudioReviewStatus =
@@ -104,6 +132,10 @@ function toStudioContentItem(row: MasterContent): StudioContentItem {
     cta: row.cta,
     script: row.script,
     status: row.status,
+    format: normalizePlannerFormat(row.format),
+    seriesOrCampaign: row.seriesOrCampaign ?? null,
+    plannedFor: row.plannedFor ? row.plannedFor.toISOString() : null,
+    plannedTimezone: normalizePlannedTimezone(row.plannedTimezone, row.plannedFor),
     sourceKind,
     sourceContext: parseSourceContextJson(row.sourceContextJson),
     brief: parseBriefJson(row.briefJson) ?? createDefaultStudioBrief(),
@@ -179,6 +211,7 @@ export async function createRecommendationIdeaDraft(
       hook: parsedContext.suggestedHook?.trim() || null,
       coreIdea: buildCoreIdeaFromRecommendation(parsedContext),
       status: "idea",
+      format: brief.format,
       sourceKind: "recommendation",
       sourceContextJson: JSON.stringify(parsedContext),
       briefJson: JSON.stringify(brief),
@@ -198,11 +231,17 @@ export async function createManualContentDraft(
   briefInput: Partial<StudioBrief> = {},
   title?: string,
   contentPillar?: string | null,
-  extras?: { topic?: string | null; coreIdea?: string | null }
+  extras?: {
+    topic?: string | null;
+    coreIdea?: string | null;
+    format?: PlannerContentFormat;
+    seriesOrCampaign?: string | null;
+  }
 ): Promise<StudioContentItem> {
   const brief = StudioBriefSchema.parse(createDefaultStudioBrief(briefInput));
   const resolvedTitle = title?.trim() || extras?.topic?.trim() || "Untitled Reel Draft";
   const resolvedTopic = extras?.topic?.trim() || title?.trim() || null;
+  const resolvedFormat = normalizePlannerFormat(extras?.format ?? brief.format);
 
   const created = await db.masterContent.create({
     data: {
@@ -210,8 +249,10 @@ export async function createManualContentDraft(
       title: resolvedTitle,
       topic: resolvedTopic,
       contentPillar: contentPillar?.trim() || null,
+      seriesOrCampaign: extras?.seriesOrCampaign?.trim() || null,
       coreIdea: extras?.coreIdea?.trim() || null,
       status: "idea",
+      format: resolvedFormat,
       sourceKind: "manual",
       sourceContextJson: null,
       briefJson: JSON.stringify(brief),
@@ -246,6 +287,13 @@ export async function generateFullScriptForMasterContent(
       ok: false,
       error: "Content draft not found in the active workspace scope.",
       code: "not_found",
+    };
+  }
+  if (existing.status === "rejected" || existing.status === "published") {
+    return {
+      ok: false,
+      error: `Cannot generate scripts for a ${existing.status} item. Restore archived drafts before editing.`,
+      code: "validation_error",
     };
   }
 
@@ -356,6 +404,7 @@ export async function generateFullScriptForMasterContent(
     const hookText = scriptPackage.sections[0]?.text ?? existing.hook;
     const ctaText = scriptPackage.sections[5]?.text ?? existing.cta;
     const materializedScript = materializeFullScriptText(scriptPackage.sections);
+    const postApprovalPatch = resolvePostApprovalEditPatch(existing, true);
 
     const updated = await db.masterContent.update({
       where: { id: existing.id },
@@ -367,8 +416,8 @@ export async function generateFullScriptForMasterContent(
         hook: hookText,
         cta: ctaText,
         script: materializedScript,
-        status: "scripted",
-        reviewStatus: "in_review",
+        status: postApprovalPatch?.status ?? "scripted",
+        reviewStatus: postApprovalPatch?.reviewStatus ?? "in_review",
       },
     });
 
@@ -408,6 +457,13 @@ export async function regenerateScriptSectionForMasterContent(
       ok: false,
       error: "Content draft not found in the active workspace scope.",
       code: "not_found",
+    };
+  }
+  if (existing.status === "rejected" || existing.status === "published") {
+    return {
+      ok: false,
+      error: `Cannot regenerate sections on a ${existing.status} item. Restore archived drafts before editing.`,
+      code: "validation_error",
     };
   }
 
@@ -538,8 +594,17 @@ export async function regenerateScriptSectionForMasterContent(
         : existingMeta?.lastAiSnapshot,
     };
 
-    const nextReviewStatus =
-      existing.reviewStatus === "approved" || existing.reviewStatus === "not_started"
+    const postApprovalPatch = resolvePostApprovalEditPatch(existing, true);
+    const nextStatus = postApprovalPatch
+      ? postApprovalPatch.status
+      : existing.status === "idea" ||
+          existing.status === "ready" ||
+          existing.status === "scheduled"
+        ? "scripted"
+        : existing.status;
+    const nextReviewStatus = postApprovalPatch
+      ? postApprovalPatch.reviewStatus
+      : existing.reviewStatus === "approved" || existing.reviewStatus === "not_started"
         ? "in_review"
         : existing.reviewStatus;
 
@@ -551,7 +616,7 @@ export async function regenerateScriptSectionForMasterContent(
         hook: nextScriptPackage.sections[0]?.text ?? existing.hook,
         cta: nextScriptPackage.sections[5]?.text ?? existing.cta,
         script: materializeFullScriptText(nextScriptPackage.sections),
-        status: existing.status === "idea" || existing.status === "ready" ? "scripted" : existing.status,
+        status: nextStatus,
         reviewStatus: nextReviewStatus,
       },
     });
@@ -592,6 +657,13 @@ export async function regenerateCaptionForMasterContent(
       ok: false,
       error: "Content draft not found in the active workspace scope.",
       code: "not_found",
+    };
+  }
+  if (existing.status === "rejected" || existing.status === "published") {
+    return {
+      ok: false,
+      error: `Cannot regenerate captions on a ${existing.status} item. Restore archived drafts before editing.`,
+      code: "validation_error",
     };
   }
 
@@ -707,11 +779,14 @@ export async function regenerateCaptionForMasterContent(
       },
     };
 
+    const postApprovalPatch = resolvePostApprovalEditPatch(existing, true);
+
     const updated = await db.masterContent.update({
       where: { id: existing.id },
       data: {
         publishingAssetsJson: JSON.stringify(nextAssets),
         generationMetaJson: JSON.stringify(nextMeta),
+        ...(postApprovalPatch ?? {}),
       },
     });
 
@@ -753,6 +828,13 @@ export async function saveManualStudioEdits(
       code: "not_found",
     };
   }
+  if (existing.status === "rejected" || existing.status === "published") {
+    return {
+      ok: false,
+      error: `Cannot save edits to a ${existing.status} item. Restore archived drafts before editing.`,
+      code: "validation_error",
+    };
+  }
 
   if (expectedUpdatedAt) {
     const expectedTime = new Date(expectedUpdatedAt).getTime();
@@ -787,6 +869,7 @@ export async function saveManualStudioEdits(
   let nextHook = existing.hook;
   let nextCta = existing.cta;
   let nextScriptText = existing.script;
+  let didSectionChange = false;
 
   if (patch.sections && patch.sections.length > 0) {
     if (!currentScript) {
@@ -821,6 +904,9 @@ export async function saveManualStudioEdits(
       const didChange =
         trimmedText !== existingSection.text ||
         nextNotes !== (existingSection.deliveryNotes ?? null);
+      if (didChange) {
+        didSectionChange = true;
+      }
 
       return {
         key: existingSection.key,
@@ -871,7 +957,9 @@ export async function saveManualStudioEdits(
   }
 
   let nextPublishingAssets = parsePublishingAssetsJson(existing.publishingAssetsJson);
+  let didAssetsChange = false;
   if (patch.publishingAssets) {
+    const hadExistingAssets = nextPublishingAssets !== null;
     const baseAssets: PublishingAssets = nextPublishingAssets ?? {
       caption: "Draft caption",
       alternativeCaption: "Alternative draft caption",
@@ -910,8 +998,12 @@ export async function saveManualStudioEdits(
         if (changed) {
           (candidate as Record<string, unknown>)[field] = nextNormalized;
           editedSet.add(field);
+          didAssetsChange = true;
         }
       }
+    }
+    if (!hadExistingAssets) {
+      didAssetsChange = true;
     }
     const nextEditedFields = [...editedSet];
     candidate.source = nextEditedFields.length > 0 ? "edited" : baseAssets.source;
@@ -943,19 +1035,53 @@ export async function saveManualStudioEdits(
     };
   }
 
+  const nextTopic =
+    patch.topic !== undefined ? patch.topic?.trim() || null : existing.topic;
+  const nextCoreIdea =
+    patch.coreIdea !== undefined ? patch.coreIdea?.trim() || null : existing.coreIdea;
+  const nextFormat =
+    patch.format !== undefined
+      ? normalizePlannerFormat(patch.format)
+      : normalizePlannerFormat(existing.format);
+
+  const didBriefChange =
+    nextBrief.audience !== currentBrief.audience ||
+    nextBrief.objective !== currentBrief.objective ||
+    nextBrief.language !== currentBrief.language ||
+    nextBrief.tone !== currentBrief.tone ||
+    nextBrief.durationPreset !== currentBrief.durationPreset ||
+    nextBrief.targetDurationSec !== currentBrief.targetDurationSec ||
+    nextBrief.format !== currentBrief.format;
+
+  // Organizational / planning metadata (`contentPillar`, `seriesOrCampaign`,
+  // `topic`, `format`, `plannedFor`, `plannedTimezone`) does NOT invalidate approval.
+  const didPublishingContentChange =
+    didSectionChange ||
+    didAssetsChange ||
+    nextTitle !== existing.title ||
+    nextCoreIdea !== existing.coreIdea ||
+    didBriefChange;
+
+  const postApprovalPatch = resolvePostApprovalEditPatch(
+    existing,
+    didPublishingContentChange
+  );
+
   const updated = await db.masterContent.update({
     where: { id: existing.id },
     data: {
       title: nextTitle,
-      topic: patch.topic !== undefined ? patch.topic?.trim() || null : existing.topic,
+      topic: nextTopic,
       contentPillar:
         patch.contentPillar !== undefined
           ? patch.contentPillar?.trim() || null
           : existing.contentPillar,
-      coreIdea:
-        patch.coreIdea !== undefined
-          ? patch.coreIdea?.trim() || null
-          : existing.coreIdea,
+      seriesOrCampaign:
+        patch.seriesOrCampaign !== undefined
+          ? patch.seriesOrCampaign?.trim() || null
+          : existing.seriesOrCampaign,
+      format: nextFormat,
+      coreIdea: nextCoreIdea,
       briefJson: JSON.stringify(nextBrief),
       scriptPackageJson: nextScriptPackage
         ? JSON.stringify(nextScriptPackage)
@@ -966,7 +1092,9 @@ export async function saveManualStudioEdits(
       hook: nextHook,
       cta: nextCta,
       script: nextScriptText,
-      // Explicitly never mutate `sourceContextJson` or `generationMetaJson.lastAiSnapshot`.
+      ...(postApprovalPatch ?? {}),
+      // Explicitly never mutate `sourceContextJson`, `generationMetaJson.lastAiSnapshot`,
+      // `plannedFor`, `plannedTimezone`, or `reviewedAt`.
     },
   });
 
@@ -995,21 +1123,27 @@ export async function updateMasterContentReviewStatus(
     };
   }
 
+  if (existing.status === "rejected" || existing.status === "published") {
+    return {
+      ok: false,
+      error: `Cannot review a ${existing.status} content item.`,
+      code: "validation_error",
+    };
+  }
+
   // Review workflow only — NEVER triggers publishing.
+  const reviewPatch = resolveReviewDecisionPatch(
+    {
+      plannedFor: existing.plannedFor,
+      plannedTimezone: existing.plannedTimezone,
+    },
+    decision,
+    new Date()
+  );
+
   const updated = await db.masterContent.update({
     where: { id: existing.id },
-    data:
-      decision === "approve"
-        ? {
-            reviewStatus: "approved",
-            status: "ready",
-            reviewedAt: new Date(),
-          }
-        : {
-            reviewStatus: "changes_requested",
-            status: "scripted",
-            reviewedAt: new Date(),
-          },
+    data: reviewPatch,
   });
 
   return { ok: true, item: toStudioContentItem(updated) };

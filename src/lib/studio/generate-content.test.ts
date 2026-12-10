@@ -467,3 +467,97 @@ test("review workflow transitions and strict account isolation", async () => {
     await fixtureB.cleanup();
   }
 });
+
+test("planner format stays preserved during brief/full-script generation and archived/published items reject edits", async () => {
+  const fixture = await createFixture();
+  try {
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("Fmt")],
+      sectionResponses: [
+        {
+          key: "hook",
+          text: "Updated Hook",
+          estimatedSec: 5,
+          deliveryNotes: null,
+        },
+      ],
+      captionResponses: [makeScriptedCaptionResponse({ caption: "FmtCap caption" })],
+    });
+
+    const carouselDraft = await createManualContentDraft(
+      fixture.account.id,
+      { language: "hinglish" },
+      "Carousel Workflow Checklist",
+      null,
+      { format: "carousel", seriesOrCampaign: "n8n Basics" }
+    );
+    assert.equal(carouselDraft.format, "carousel");
+
+    // Full script generation with briefOverride.format="talking_head_reel" must NOT clobber MasterContent.format
+    const generated = await generateFullScriptForMasterContent(
+      carouselDraft.id,
+      [fixture.account.id],
+      provider,
+      { language: "english", format: "talking_head_reel" }
+    );
+    assert.equal(generated.ok, true);
+    if (generated.ok) {
+      assert.equal(generated.item.format, "carousel");
+      assert.equal(generated.item.seriesOrCampaign, "n8n Basics");
+    }
+
+    // saveManualStudioEdits updating brief.language without patch.format must also preserve "carousel"
+    const edited = await saveManualStudioEdits(carouselDraft.id, [fixture.account.id], {
+      brief: { language: "hinglish", format: "talking_head_reel" },
+    });
+    assert.equal(edited.ok, true);
+    if (edited.ok) {
+      assert.equal(edited.item.format, "carousel");
+    }
+
+    // Guard rejected & published items against silent un-archive / un-publish
+    for (const lockedStatus of ["rejected", "published"] as const) {
+      await db.masterContent.update({
+        where: { id: carouselDraft.id },
+        data: { status: lockedStatus },
+      });
+
+      const editRes = await saveManualStudioEdits(carouselDraft.id, [fixture.account.id], {
+        title: "Should fail",
+      });
+      assert.equal(editRes.ok, false);
+      if (!editRes.ok) assert.equal(editRes.code, "validation_error");
+
+      const regenSectionRes = await regenerateScriptSectionForMasterContent(
+        carouselDraft.id,
+        [fixture.account.id],
+        { sectionKey: "hook" },
+        provider
+      );
+      assert.equal(regenSectionRes.ok, false);
+      if (!regenSectionRes.ok) assert.equal(regenSectionRes.code, "validation_error");
+
+      const regenCapRes = await regenerateCaptionForMasterContent(
+        carouselDraft.id,
+        [fixture.account.id],
+        provider
+      );
+      assert.equal(regenCapRes.ok, false);
+      if (!regenCapRes.ok) assert.equal(regenCapRes.code, "validation_error");
+
+      const regenFullRes = await generateFullScriptForMasterContent(
+        carouselDraft.id,
+        [fixture.account.id],
+        provider
+      );
+      assert.equal(regenFullRes.ok, false);
+      if (!regenFullRes.ok) assert.equal(regenFullRes.code, "validation_error");
+
+      const row = await db.masterContent.findUnique({ where: { id: carouselDraft.id } });
+      assert.equal(row?.status, lockedStatus);
+    }
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});

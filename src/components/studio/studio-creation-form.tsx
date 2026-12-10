@@ -18,16 +18,17 @@ import {
   saveStudioDraftAction,
 } from "@/app/studio/actions";
 import {
+  PLANNER_CONTENT_FORMATS,
+  PLANNER_FORMAT_LABELS,
   STUDIO_DURATION_PRESETS,
   STUDIO_DURATION_PRESET_CONFIG,
   STUDIO_DURATION_PRESET_LABELS,
-  STUDIO_FORMATS,
-  STUDIO_FORMAT_LABELS,
   STUDIO_LANGUAGES,
   STUDIO_LANGUAGE_LABELS,
   STUDIO_TONES,
   STUDIO_TONE_LABELS,
   createDefaultStudioBrief,
+  type PlannerContentFormat,
   type StudioDurationPreset,
   type StudioFormat,
   type StudioLanguage,
@@ -65,6 +66,9 @@ export function StudioCreationForm({
   const [contentPillar, setContentPillar] = useState<string>(
     existingDraft?.contentPillar ?? ""
   );
+  const [seriesOrCampaign, setSeriesOrCampaign] = useState<string>(
+    existingDraft?.seriesOrCampaign ?? ""
+  );
   const [audience, setAudience] = useState<string>(defaults.audience);
   const [objective, setObjective] = useState<string>(defaults.objective);
   const [language, setLanguage] = useState<StudioLanguage>(defaults.language);
@@ -72,7 +76,10 @@ export function StudioCreationForm({
   const [durationPreset, setDurationPreset] = useState<StudioDurationPreset>(
     defaults.durationPreset
   );
-  const [format, setFormat] = useState<StudioFormat>(defaults.format);
+  const [format] = useState<StudioFormat>(defaults.format);
+  const [plannerFormat, setPlannerFormat] = useState<PlannerContentFormat>(
+    existingDraft?.format ?? "talking_head_reel"
+  );
 
   const [submittingMode, setSubmittingMode] = useState<"generate" | "save_only" | null>(null);
   const [errorState, setErrorState] = useState<{
@@ -131,6 +138,7 @@ export function StudioCreationForm({
     const trimmedTopic = topic.trim();
     const resolvedTitle = title.trim() || trimmedTopic;
     const trimmedPillar = contentPillar.trim() || null;
+    const trimmedSeries = seriesOrCampaign.trim() || null;
 
     try {
       if (createdDraftId) {
@@ -142,6 +150,8 @@ export function StudioCreationForm({
             title: resolvedTitle,
             topic: trimmedTopic,
             contentPillar: trimmedPillar,
+            seriesOrCampaign: trimmedSeries,
+            format: plannerFormat,
             brief,
           },
         });
@@ -171,6 +181,8 @@ export function StudioCreationForm({
         title: resolvedTitle,
         topic: trimmedTopic,
         contentPillar: trimmedPillar,
+        seriesOrCampaign: trimmedSeries,
+        format: plannerFormat,
         coreIdea: objective.trim() || null,
         brief,
         generateNow: true,
@@ -209,6 +221,7 @@ export function StudioCreationForm({
     const trimmedTopic = topic.trim();
     const resolvedTitle = title.trim() || trimmedTopic;
     const trimmedPillar = contentPillar.trim() || null;
+    const trimmedSeries = seriesOrCampaign.trim() || null;
 
     try {
       if (createdDraftId) {
@@ -219,6 +232,8 @@ export function StudioCreationForm({
             title: resolvedTitle,
             topic: trimmedTopic,
             contentPillar: trimmedPillar,
+            seriesOrCampaign: trimmedSeries,
+            format: plannerFormat,
             brief,
           },
         });
@@ -236,6 +251,8 @@ export function StudioCreationForm({
         title: resolvedTitle,
         topic: trimmedTopic,
         contentPillar: trimmedPillar,
+        seriesOrCampaign: trimmedSeries,
+        format: plannerFormat,
         coreIdea: objective.trim() || null,
         brief,
         generateNow: false,
@@ -435,6 +452,20 @@ export function StudioCreationForm({
               </div>
 
               <div className="flex flex-col gap-1.5">
+                <label htmlFor="studio-series" className="text-xs font-medium text-muted-foreground">
+                  Series / Campaign (optional)
+                </label>
+                <Input
+                  id="studio-series"
+                  value={seriesOrCampaign}
+                  onChange={(e) => setSeriesOrCampaign(e.target.value)}
+                  placeholder="e.g., Weekly Automation Breakdown"
+                  maxLength={120}
+                  disabled={isBusy}
+                />
+              </div>
+
+              <div className="flex flex-col gap-1.5">
                 <label htmlFor="studio-audience" className="text-xs font-medium text-muted-foreground">
                   Intended Audience <span className="text-destructive">*</span>
                 </label>
@@ -564,10 +595,10 @@ export function StudioCreationForm({
                     Format
                   </label>
                   <Select
-                    value={format}
+                    value={plannerFormat}
                     onValueChange={(v) => {
-                      if (v && v in STUDIO_FORMAT_LABELS) {
-                        setFormat(v as StudioFormat);
+                      if (v && v in PLANNER_FORMAT_LABELS) {
+                        setPlannerFormat(v as PlannerContentFormat);
                       }
                     }}
                     disabled={isBusy}
@@ -575,16 +606,16 @@ export function StudioCreationForm({
                     <SelectTrigger className="w-full">
                       <SelectValue>
                         {(v: string | null) =>
-                          v && v in STUDIO_FORMAT_LABELS
-                            ? STUDIO_FORMAT_LABELS[v as StudioFormat]
+                          v && v in PLANNER_FORMAT_LABELS
+                            ? PLANNER_FORMAT_LABELS[v as PlannerContentFormat]
                             : "Select format"
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {STUDIO_FORMATS.map((fmt) => (
+                      {PLANNER_CONTENT_FORMATS.map((fmt) => (
                         <SelectItem key={fmt} value={fmt}>
-                          {STUDIO_FORMAT_LABELS[fmt]}
+                          {PLANNER_FORMAT_LABELS[fmt]}
                         </SelectItem>
                       ))}
                     </SelectContent>

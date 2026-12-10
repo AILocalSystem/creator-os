@@ -48,7 +48,11 @@ model MasterContent {
   coreIdea             String?
   cta                  String?
   script               String?
-  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published
+  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published | rejected
+  format               String    @default("talking_head_reel") // STUDIO_FORMATS | PLANNER_CONTENT_FORMATS
+  seriesOrCampaign     String?
+  plannedFor           DateTime? // Canonical UTC instant representing editorial planning date/time (NOT publishing authorization)
+  plannedTimezone      String? // IANA timezone identifier, e.g. "Asia/Kolkata" when plannedFor is set; null otherwise
   sourceKind           String    @default("manual") // recommendation | manual
   sourceContextJson    String?
   briefJson            String?
@@ -65,6 +69,7 @@ model MasterContent {
 
   @@index([accountId, status])
   @@index([accountId, updatedAt])
+  @@index([accountId, plannedFor])
 }
 
 model Content {

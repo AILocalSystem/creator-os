@@ -71,7 +71,7 @@ export default async function OpportunitiesPage() {
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Audience Demand</h1>
         <p className="text-sm text-muted-foreground -mt-4">
-          Recurring needs aggregated from already-analyzed comments, per account. Deterministic scoring — no AI ranking yet.
+          Ranked from recurring questions and requests in your real audience comments.
         </p>
         {demandsByAccount.every(({ demands }) => demands.length === 0) && (
           <p className="text-sm text-muted-foreground">No audience demands yet — analyze comments in this view first.</p>
@@ -179,7 +179,7 @@ function PublishedPerformanceContextPanel({
           <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <span className="font-semibold text-foreground">
-                Past Published Performance Context (Separate Signal)
+                How Related Past Posts Performed (Separate Signal)
               </span>
               <Badge variant="outline" className="font-mono">
                 @{username} · {linkedPostsWithMetricsCount} linked post

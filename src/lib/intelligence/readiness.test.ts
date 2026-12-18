@@ -140,6 +140,8 @@ test("getPhase7ReadinessData accurately counts ok/partial/unsynced/pending/expir
     assert.equal(readiness.summary.unsupportedMetricSlotsCount, 2);
     assert.equal(readiness.summary.classificationCompleteCount, 1);
     assert.equal(readiness.summary.classificationIncompleteCount, 5);
+    assert.equal(readiness.summary.coreCompleteCount, 1);
+    assert.equal(readiness.summary.coreIncompleteCount, 5);
     assert.equal(readiness.summary.manuallyVerifiedCount, 1);
     assert.equal(
       readiness.posts.some((p) => p.id === fixtureB.content.id),
@@ -156,5 +158,99 @@ test("getPhase7ReadinessData accurately counts ok/partial/unsynced/pending/expir
     });
     await fixtureA.cleanup();
     await fixtureB.cleanup();
+  }
+});
+
+test("getPhase7ReadinessData counts coreCompleteCount when Main Topic + Opening Style + Viewer Action are set even with null optional format/language", async () => {
+  const empty = await getPhase7ReadinessData([]);
+  assert.equal(empty.summary.coreCompleteCount, 0);
+  assert.equal(empty.summary.coreIncompleteCount, 0);
+
+  const fixture = await createFixture();
+  const extraIds: string[] = [];
+  try {
+    // Post 1 (fixture.content): full 5-field classification -> complete + coreComplete
+    await saveContentClassification([fixture.account.id], {
+      contentId: fixture.content.id,
+      pillar: "WhatsApp AI Agents",
+      editorialFormat: "talking_head_reel",
+      language: "hinglish",
+      hookPattern: "question",
+      ctaType: "keyword_comment",
+      mode: "manual_save",
+    });
+
+    // Post 2: core 3 fields via confirm_ai with editorialFormat: null & language: null -> incomplete (5-field) YET coreComplete!
+    const coreOnlyPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `p-core-only-${fixture.tag}`,
+        contentType: "reel",
+      },
+    });
+    extraIds.push(coreOnlyPost.id);
+    await saveContentClassification([fixture.account.id], {
+      contentId: coreOnlyPost.id,
+      pillar: "AI Voice & Calling Agents",
+      editorialFormat: null,
+      language: null,
+      hookPattern: "problem_callout",
+      ctaType: "dm_inquiry",
+      mode: "confirm_ai",
+    });
+
+    // Post 3: missing ctaType (Viewer Action) even though optional format & language exist -> coreIncomplete!
+    const missingCoreCtaPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `p-missing-cta-${fixture.tag}`,
+        contentType: "reel",
+      },
+    });
+    extraIds.push(missingCoreCtaPost.id);
+    await saveContentClassification([fixture.account.id], {
+      contentId: missingCoreCtaPost.id,
+      pillar: "AI Marketing & Growth Channels",
+      editorialFormat: "demo_walkthrough",
+      language: "english",
+      hookPattern: "direct_howto",
+      ctaType: null,
+      mode: "manual_save",
+    });
+
+    // Post 4: unclassified -> coreIncomplete
+    const unclassifiedPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `p-unclassified-${fixture.tag}`,
+        contentType: "carousel",
+      },
+    });
+    extraIds.push(unclassifiedPost.id);
+
+    const readiness = await getPhase7ReadinessData([fixture.account.id]);
+    assert.equal(readiness.summary.totalSyncedPosts, 4);
+    assert.equal(readiness.summary.classificationCompleteCount, 1);
+    assert.equal(readiness.summary.classificationIncompleteCount, 3);
+    assert.equal(readiness.summary.coreCompleteCount, 2);
+    assert.equal(readiness.summary.coreIncompleteCount, 2);
+    assert.equal(readiness.summary.manuallyVerifiedCount, 3);
+    assert.equal(readiness.summary.aiInferredAcceptedCount, 0);
+
+    const coreOnlyRow = readiness.posts.find((p) => p.id === coreOnlyPost.id);
+    assert.ok(coreOnlyRow);
+    assert.equal(coreOnlyRow.effective.effectiveSource, "ai_inferred");
+    assert.equal(coreOnlyRow.effective.manuallyVerified, true);
+    assert.equal(coreOnlyRow.effective.isComplete, false);
+    assert.deepEqual(coreOnlyRow.effective.missingFields, ["editorialFormat", "language"]);
+    assert.equal(coreOnlyRow.effective.isCoreComplete, true);
+    assert.deepEqual(coreOnlyRow.effective.missingCoreFields, []);
+  } finally {
+    await db.contentClassification.deleteMany({ where: { accountId: fixture.account.id } });
+    await db.content.deleteMany({ where: { id: { in: extraIds } } });
+    await fixture.cleanup();
   }
 });

@@ -129,7 +129,7 @@ const SORT_LABELS: Record<ContentSortKey, string> = {
   views: "Highest views",
   reach: "Highest reach",
   saves: "Most saves",
-  er: "Highest ER by reach",
+  er: "Highest engagement rate",
   leads: "Most attributed leads",
 };
 
@@ -401,7 +401,7 @@ export function AnalyticsWorkspace({
               )}
             </div>
             <p className="text-sm text-muted-foreground">
-              Official Instagram Insights, manual Studio draft reconciliation, and comment-originated lead attribution.
+              Official Instagram Insights, Studio script linking, and comment-originated enquiries.
             </p>
           </div>
 
@@ -693,11 +693,11 @@ export function AnalyticsWorkspace({
           <TabsList className="w-max min-w-full sm:w-fit">
             <TabsTrigger value="overview">Overview</TabsTrigger>
             <TabsTrigger value="content">
-              Content Performance ({data.rows.length})
+              Post Breakdown ({data.rows.length})
             </TabsTrigger>
-            <TabsTrigger value="attribution">Topics &amp; Attribution</TabsTrigger>
+            <TabsTrigger value="attribution">Topics &amp; Enquiries</TabsTrigger>
             <TabsTrigger value="reconcile">
-              Reconcile Posts
+              Link to Scripts
               {kpis.unlinkedQueueCount > 0 ? (
                 <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
                   {kpis.unlinkedQueueCount}
@@ -705,16 +705,16 @@ export function AnalyticsWorkspace({
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="readiness">
-              Readiness &amp; Tags
+              Organize Past Posts
               {readiness.summary.notYetRefreshedCount > 0 ||
-              readiness.summary.classificationIncompleteCount > 0 ? (
+              readiness.summary.coreIncompleteCount > 0 ? (
                 <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
                   {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts}
                 </Badge>
               ) : null}
             </TabsTrigger>
             <TabsTrigger value="intelligence">
-              Performance Intelligence
+              What&apos;s Working?
             </TabsTrigger>
           </TabsList>
         </div>
@@ -757,7 +757,7 @@ export function AnalyticsWorkspace({
               <CardContent className="text-xs text-muted-foreground">
                 {kpis.accountPeriodUniqueReach !== null ? (
                   <>
-                    Official Account Insights (total_value) · Avg daily reach:{" "}
+                    Official Account Insights · Avg daily reach:{" "}
                     {formatNullableInteger(kpis.accountAvgDailyReach)} ({kpis.accountDailyReachSampleCount}d) · Post sum:{" "}
                     {formatNullableInteger(kpis.postReachTotal)}
                   </>
@@ -783,19 +783,19 @@ export function AnalyticsWorkspace({
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Official / Calculated Sum (likes + comments + shares + saves)
+                Likes + comments + shares + saves
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-1">
-                <CardDescription>Median Engagement Rate by Reach</CardDescription>
+                <CardDescription>Median Engagement Rate</CardDescription>
                 <CardTitle className="text-3xl font-semibold tabular-nums font-mono">
                   {formatNullablePercent(kpis.medianEngagementRateByReach)}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Calculated · (likes + comments + shares + saves) / reach × 100 · n={kpis.medianErSampleCount}
+                Interactions divided by people reached · n={kpis.medianErSampleCount}
               </CardContent>
             </Card>
 
@@ -807,19 +807,19 @@ export function AnalyticsWorkspace({
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Calculated · Reels only · n={kpis.avgViewsPerReelSampleCount} reels with views
+                Reels only · n={kpis.avgViewsPerReelSampleCount} reels with views
               </CardContent>
             </Card>
 
             <Card>
               <CardHeader className="pb-1">
-                <CardDescription>Linked Posts &amp; Attributed Leads</CardDescription>
+                <CardDescription>Linked Posts &amp; Comment Enquiries</CardDescription>
                 <CardTitle className="text-3xl font-semibold tabular-nums font-mono">
                   {kpis.linkedPostsCount}/{kpis.publishedPostsCount} · {kpis.totalAttributedLeads}
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Comment-originated leads · {kpis.unlinkedQueueCount} unlinked ·{" "}
+                Comment-originated enquiries · {kpis.unlinkedQueueCount} unlinked ·{" "}
                 {kpis.standaloneCount} standalone
               </CardContent>
             </Card>
@@ -828,9 +828,9 @@ export function AnalyticsWorkspace({
           <Card>
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3">
               <div>
-                <CardTitle>Account-Level Period Summary (Official total_value)</CardTitle>
+                <CardTitle>Account-Wide Summary</CardTitle>
                 <CardDescription>
-                  Account-wide aggregates kept strictly separate from summed post metrics and daily time-series snapshots.
+                  Account-wide totals kept separate from individual post stats and daily trends.
                 </CardDescription>
               </div>
               {kpis.accountPeriodDateKeyStart && kpis.accountPeriodDateKeyEnd ? (
@@ -957,7 +957,7 @@ export function AnalyticsWorkspace({
                             {formatNullableInteger(p.avgViews)} avg views
                           </div>
                           <div className="text-muted-foreground">
-                            {formatNullablePercent(p.medianErByReach)} ER
+                            {formatNullablePercent(p.medianErByReach)} Eng. Rate
                           </div>
                         </div>
                       </div>
@@ -973,10 +973,10 @@ export function AnalyticsWorkspace({
                 <div>
                   <CardTitle className="flex items-center gap-2">
                     <BarChart3 className="size-4" />
-                    <span>Studio Reconciliation Queue</span>
+                    <span>Link Posts to Scripts</span>
                   </CardTitle>
                   <CardDescription>
-                    Connect published Instagram posts back to Studio scripts for pillar &amp; hook attribution.
+                    Connect published Instagram posts back to Studio scripts for topic &amp; opening attribution.
                   </CardDescription>
                 </div>
                 <Badge
@@ -991,11 +991,11 @@ export function AnalyticsWorkspace({
                   <div className="rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                     {kpis.unlinkedQueueCount} published post
                     {kpis.unlinkedQueueCount === 1 ? "" : "s"} in this range{" "}
-                    {kpis.unlinkedQueueCount === 1 ? "is" : "are"} not yet linked to a MasterContent draft or marked standalone.
+                    {kpis.unlinkedQueueCount === 1 ? "is" : "are"} not yet linked to a Studio draft or marked standalone.
                   </div>
                 ) : (
                   <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                    All posts in this range are reconciled or marked standalone.
+                    All posts in this range are linked to scripts or marked standalone.
                   </div>
                 )}
                 <div>
@@ -1006,7 +1006,7 @@ export function AnalyticsWorkspace({
                     onClick={() => updateSearchParams({ tab: "reconcile" })}
                   >
                     <Link2 className="size-3.5" />
-                    Open Reconcile Queue
+                    Link Posts to Scripts
                   </Button>
                 </div>
               </CardContent>
@@ -1016,11 +1016,11 @@ export function AnalyticsWorkspace({
           <Card>
             <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3">
               <div>
-                <CardTitle>Phase 7A Content Data Readiness</CardTitle>
+                <CardTitle>Past Posts &amp; Sync Setup</CardTitle>
                 <CardDescription>
-                  Evaluated Insights: {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts} ·{" "}
-                  Not yet refreshed: {readiness.summary.notYetRefreshedCount} ·{" "}
-                  Classified: {readiness.summary.classificationCompleteCount}/{readiness.summary.totalSyncedPosts}
+                  Posts synced: {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts} ·{" "}
+                  Not synced yet: {readiness.summary.notYetRefreshedCount} ·{" "}
+                  Ready for patterns: {readiness.summary.coreCompleteCount}/{readiness.summary.totalSyncedPosts}
                 </CardDescription>
               </div>
               <Button
@@ -1030,7 +1030,7 @@ export function AnalyticsWorkspace({
                 onClick={() => updateSearchParams({ tab: "readiness" })}
                 className="w-full sm:w-auto"
               >
-                Open Readiness &amp; Classification
+                Organize Past Posts
                 <ArrowRight className="size-3.5" />
               </Button>
             </CardHeader>
@@ -1103,7 +1103,7 @@ export function AnalyticsWorkspace({
                       <TableHead className="text-right">Comments</TableHead>
                       <TableHead className="text-right">Shares</TableHead>
                       <TableHead className="text-right">Saves</TableHead>
-                      <TableHead className="text-right">ER (Reach)</TableHead>
+                      <TableHead className="text-right">Engagement Rate</TableHead>
                       <TableHead>Baseline Delta</TableHead>
                       <TableHead className="text-right">Leads</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
@@ -1408,7 +1408,7 @@ function MobilePostPerformanceCard({
             </div>
           </div>
           <div>
-            <div className="text-muted-foreground">ER (Reach)</div>
+            <div className="text-muted-foreground">Engagement Rate</div>
             <div className="font-mono font-semibold tabular-nums">
               {formatNullablePercent(row.engagementRateByReach, {
                 snapshotStatus: row.snapshotStatus,

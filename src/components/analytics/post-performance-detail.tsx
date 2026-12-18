@@ -182,34 +182,34 @@ export function PostPerformanceDetail({
       }),
       caption:
         latestMetrics.totalInteractionsSource === "calculated"
-          ? "Calculated Sum (likes + comments + shares + saves)"
-          : "Official · total_interactions",
+          ? "Likes + comments + shares + saves"
+          : "Total post interactions",
     },
     {
-      label: "ER by Reach",
+      label: "Engagement Rate",
       value: formatNullablePercent(latestMetrics.engagementRateByReach, {
         decimals: 2,
         snapshotStatus: latestMetrics.snapshotStatus,
       }),
-      caption: "Calculated · totalInteractions / reach × 100",
+      caption: "Interactions divided by people reached",
     },
     {
-      label: "Save Rate (Reach)",
+      label: "Save Rate",
       value: formatNullablePercent(latestMetrics.saveRateByReach, {
         decimals: 2,
         metricStatus: latestMetrics.metricStatus.saves ?? latestMetrics.metricStatus.saved,
         snapshotStatus: latestMetrics.snapshotStatus,
       }),
-      caption: "Calculated · saves / reach × 100",
+      caption: "Saves divided by people reached",
     },
     {
-      label: "Share Rate (Reach)",
+      label: "Share Rate",
       value: formatNullablePercent(latestMetrics.shareRateByReach, {
         decimals: 2,
         metricStatus: latestMetrics.metricStatus.shares,
         snapshotStatus: latestMetrics.snapshotStatus,
       }),
-      caption: "Calculated · shares / reach × 100",
+      caption: "Shares divided by people reached",
     },
     {
       label: "Reels Avg Watch Time",
@@ -218,8 +218,8 @@ export function PostPerformanceDetail({
         snapshotStatus: latestMetrics.snapshotStatus,
       }),
       caption: isReel
-        ? "Official · ig_reels_avg_watch_time"
-        : "Reels only metric",
+        ? "Official Reels average watch time"
+        : "Reels only",
     },
     {
       label: "Reels Total Watch Time",
@@ -228,8 +228,8 @@ export function PostPerformanceDetail({
         snapshotStatus: latestMetrics.snapshotStatus,
       }),
       caption: isReel
-        ? "Official · ig_reels_video_view_total_time"
-        : "Reels only metric",
+        ? "Official Reels total watch time"
+        : "Reels only",
     },
   ];
 
@@ -394,7 +394,7 @@ export function PostPerformanceDetail({
                     <TableHead className="text-right">Comments</TableHead>
                     <TableHead className="text-right">Shares</TableHead>
                     <TableHead className="text-right">Saves</TableHead>
-                    <TableHead className="text-right">ER (Reach)</TableHead>
+                    <TableHead className="text-right">Engagement Rate</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>

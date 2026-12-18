@@ -45,10 +45,12 @@ export interface ScopedInstagramAccountOption {
 export function StudioCreationForm({
   scopedAccounts,
   existingDraft,
+  initialPrefill,
   missingRequestedDraft,
 }: {
   scopedAccounts: ScopedInstagramAccountOption[];
   existingDraft: StudioContentItem | null;
+  initialPrefill?: { topic?: string; pillar?: string };
   missingRequestedDraft?: boolean;
 }) {
   const router = useRouter();
@@ -58,13 +60,18 @@ export function StudioCreationForm({
     existingDraft?.accountId ?? scopedAccounts[0]?.id ?? ""
   );
   const [topic, setTopic] = useState<string>(
-    existingDraft?.topic ?? existingDraft?.title ?? ""
+    existingDraft?.topic ??
+      existingDraft?.title ??
+      initialPrefill?.topic?.trim().slice(0, 160) ??
+      ""
   );
   const [title, setTitle] = useState<string>(
     existingDraft ? existingDraft.title : ""
   );
   const [contentPillar, setContentPillar] = useState<string>(
-    existingDraft?.contentPillar ?? ""
+    existingDraft?.contentPillar ??
+      initialPrefill?.pillar?.trim().slice(0, 80) ??
+      ""
   );
   const [seriesOrCampaign, setSeriesOrCampaign] = useState<string>(
     existingDraft?.seriesOrCampaign ?? ""
@@ -438,13 +445,13 @@ export function StudioCreationForm({
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="studio-pillar" className="text-xs font-medium text-muted-foreground">
-                    Content Pillar (optional)
+                    Main Topic (optional)
                   </label>
                   <Input
                     id="studio-pillar"
                     value={contentPillar}
                     onChange={(e) => setContentPillar(e.target.value)}
-                    placeholder="e.g., AI Agents, n8n Workflows"
+                    placeholder="e.g., WhatsApp AI Agents"
                     maxLength={80}
                     disabled={isBusy}
                   />

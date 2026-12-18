@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Info,
   ShieldCheck,
+  Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -98,10 +99,10 @@ const INTEL_RANGE_LABELS: Record<PerformanceDateRange, string> = {
 
 const INTEL_SORT_LABELS: Record<IntelligenceSortKey, string> = {
   newest: "Newest published",
-  views_vs_median: "Views vs peer median",
-  er_vs_median: "ER by reach vs median",
-  save_rate_vs_median: "Save rate vs median",
-  leads: "Attributed leads",
+  views_vs_median: "Top reach & views",
+  er_vs_median: "Top engagement rate",
+  save_rate_vs_median: "Top save rate",
+  leads: "Most enquiries",
 };
 
 const INT_FORMATTER = new Intl.NumberFormat("en-US");
@@ -408,7 +409,7 @@ function ClassificationStatusBadge({
   if (source === "master_synced") {
     return (
       <Badge variant="secondary" className="max-w-full whitespace-normal text-left h-auto">
-        Studio-Linked Verified
+        From Studio Draft
       </Badge>
     );
   }
@@ -418,7 +419,7 @@ function ClassificationStatusBadge({
         variant="outline"
         className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 max-w-full whitespace-normal text-left h-auto"
       >
-        Verified Manual
+        Confirmed
       </Badge>
     );
   }
@@ -428,7 +429,7 @@ function ClassificationStatusBadge({
         variant="outline"
         className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 max-w-full whitespace-normal text-left h-auto"
       >
-        Staged AI (Unverified)
+        AI Suggestion Ready
       </Badge>
     );
   }
@@ -438,7 +439,7 @@ function ClassificationStatusBadge({
         variant="outline"
         className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 max-w-full whitespace-normal text-left h-auto"
       >
-        Unverified AI
+        AI Suggestion (Unconfirmed)
       </Badge>
     );
   }
@@ -447,9 +448,139 @@ function ClassificationStatusBadge({
       variant="outline"
       className="text-muted-foreground max-w-full whitespace-normal text-left h-auto"
     >
-      Unclassified
+      Needs Organizing
     </Badge>
   );
+}
+
+function buildPostPlainSummary(post: PostPerformanceIntelligence): string {
+  const parts: string[] = [];
+
+  if (post.discovery.views !== null) {
+    parts.push(`${INT_FORMATTER.format(Math.round(post.discovery.views))} views`);
+  } else if (post.snapshotStatus === "pending_processing") {
+    parts.push("Stats pending (< 48h)");
+  } else if (post.snapshotStatus === null) {
+    parts.push("Stats not synced yet");
+  } else {
+    parts.push("Views unavailable");
+  }
+
+  const vc = post.discovery.viewsComparison;
+  if (vc.actual !== null && vc.baselineMedian !== null) {
+    if (vc.pctDiff !== null && Number.isFinite(vc.pctDiff)) {
+      const roundedPct = Math.round(vc.pctDiff);
+      parts.push(
+        `${roundedPct >= 0 ? "+" : ""}${roundedPct}% vs your usual ${post.canonicalFormatLabel} (${INT_FORMATTER.format(Math.round(vc.baselineMedian))})`
+      );
+    } else if (vc.baselineMedian === 0 && vc.absoluteDiff !== null) {
+      const roundedAbs = Math.round(vc.absoluteDiff);
+      parts.push(
+        `${roundedAbs >= 0 ? "+" : ""}${INT_FORMATTER.format(roundedAbs)} vs your usual ${post.canonicalFormatLabel} (0)`
+      );
+    }
+  }
+
+  if (post.business.attributedLeadCount > 0) {
+    parts.push(
+      `${post.business.attributedLeadCount} enquir${post.business.attributedLeadCount === 1 ? "y" : "ies"}`
+    );
+  }
+
+  if (!post.classification.verified) {
+    parts.push("Waiting for confirmed topic/opening");
+  }
+
+  return parts.join(" · ");
+}
+
+function buildTrySimilarStudioHref(post: PostPerformanceIntelligence): string {
+  const params = new URLSearchParams();
+  const rawTopicSource =
+    post.masterContentTitle?.trim() ||
+    post.title?.trim() ||
+    post.caption?.trim() ||
+    (post.classification.verified ? post.classification.verifiedPillar?.trim() : "") ||
+    "";
+  const cleanedTopic = rawTopicSource.replace(/\s+/g, " ").trim().slice(0, 120);
+  if (cleanedTopic) {
+    params.set("topic", cleanedTopic);
+  }
+  if (post.classification.verified && post.classification.verifiedPillar) {
+    params.set("pillar", post.classification.verifiedPillar);
+  }
+  const qs = params.toString();
+  return qs ? `/studio/new?${qs}` : "/studio/new";
+}
+
+function buildReachTakeaway(
+  discovery: PerformanceIntelligenceData["dimensionSummaries"]["discovery"]
+): string {
+  if (discovery.postCount === 0) {
+    return "No posts match the current view yet.";
+  }
+  if (discovery.medianViews !== null && discovery.medianReach !== null) {
+    const replayText =
+      discovery.medianViewsPerReachedAccount !== null
+        ? ` (${discovery.medianViewsPerReachedAccount.toFixed(2)}× replays per viewer)`
+        : "";
+    const base = `Your typical post gets ${formatNullableInteger(discovery.medianViews)} views across ${formatNullableInteger(discovery.medianReach)} people reached${replayText}.`;
+    return discovery.confidenceTier === "insufficient"
+      ? `${base} Fewer than 3 posts so far — keep syncing to establish your usual benchmark.`
+      : base;
+  }
+  return "Views or reach haven't finished syncing for enough posts in this view yet.";
+}
+
+function buildReactionsTakeaway(
+  engagement: PerformanceIntelligenceData["dimensionSummaries"]["engagement"]
+): string {
+  if (engagement.postCount === 0) {
+    return "No posts match the current view yet.";
+  }
+  if (engagement.medianEngagementRateByReach !== null) {
+    const commentPart =
+      engagement.medianCommentRateByReach !== null
+        ? ` (median comment rate ${formatNullablePercent(engagement.medianCommentRateByReach, { decimals: 2 })})`
+        : "";
+    return `About ${formatNullablePercent(engagement.medianEngagementRateByReach, { decimals: 2 })} of reached viewers reacted or commented${commentPart}.`;
+  }
+  return "Engagement rate stays blank until post reach is available.";
+}
+
+function buildResonanceTakeaway(
+  resonance: PerformanceIntelligenceData["dimensionSummaries"]["resonance"]
+): string {
+  if (resonance.postCount === 0) {
+    return "No posts match the current view yet.";
+  }
+  if (
+    resonance.medianSaveRateByReach !== null ||
+    resonance.medianShareRateByReach !== null
+  ) {
+    const watchPart =
+      resonance.medianAvgWatchTimeMs !== null
+        ? `, with ${formatWatchTimeMs(resonance.medianAvgWatchTimeMs)} average Reel watch time`
+        : "";
+    return `Typical save rate is ${formatNullablePercent(resonance.medianSaveRateByReach, { decimals: 2 })} and share rate is ${formatNullablePercent(resonance.medianShareRateByReach, { decimals: 2 })}${watchPart}.`;
+  }
+  return "Saves and shares appear once post reach and interactions finish syncing.";
+}
+
+function buildEnquiriesTakeaway(
+  business: PerformanceIntelligenceData["dimensionSummaries"]["business"]
+): string {
+  if (business.postCount === 0) {
+    return "No posts match the current view yet.";
+  }
+  if (business.totalAttributedLeads > 0) {
+    const highIntentPart =
+      business.highIntentLeadCount > 0
+        ? ` (${business.highIntentLeadCount} high-intent)`
+        : "";
+    return `${business.totalAttributedLeads} direct comment enquir${business.totalAttributedLeads === 1 ? "y" : "ies"} came from ${business.postsWithAttributedLeads} post${business.postsWithAttributedLeads === 1 ? "" : "s"}${highIntentPart}.`;
+  }
+  return "No direct comment enquiries have been attributed to posts in this view yet.";
 }
 
 function DimensionStatTile({
@@ -504,6 +635,7 @@ export function PerformanceIntelligencePanel({
 }) {
   const [sortBy, setSortBy] = useState<IntelligenceSortKey>("newest");
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+  const [showMethodology, setShowMethodology] = useState(false);
 
   const sortedPosts = useMemo(() => {
     const copy = [...data.posts];
@@ -590,23 +722,22 @@ export function PerformanceIntelligencePanel({
   );
 
   return (
-    <div className="flex flex-col gap-6 min-w-0">
-      {/* 1. Header & Classification Coverage / Limitations Strip */}
+    <div className="flex flex-col gap-5 min-w-0">
+      {/* 1. Header & Compact Collapsible Methodology Strip */}
       <Card>
-        <CardHeader className="gap-3">
+        <CardHeader className="gap-3 pb-3">
           <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-3">
             <div className="flex flex-col gap-1 min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <CardTitle>Multi-Dimensional Performance Intelligence</CardTitle>
-                <Badge variant="outline">4 Independent Dimensions</Badge>
+                <CardTitle>What&apos;s Working?</CardTitle>
+                <Badge variant="outline">4 Key Outcomes</Badge>
                 {activeAccountLabel && (
                   <Badge variant="secondary">@{activeAccountLabel}</Badge>
                 )}
               </div>
               <CardDescription>
-                Evaluates Discovery, Engagement, Audience Resonance, and Business
-                Outcomes separately against leave-one-out same-account,
-                same-format peer medians.
+                Compares each post against your usual Reel across reach,
+                reactions, saves/shares, and direct enquiries.
               </CardDescription>
             </div>
 
@@ -614,101 +745,129 @@ export function PerformanceIntelligencePanel({
               <Badge variant="secondary" className="font-mono">
                 <ShieldCheck className="size-3" />
                 {classificationCoverage.verifiedCount}/
-                {classificationCoverage.totalPosts} Verified
+                {classificationCoverage.totalPosts} Organized
                 {classificationCoverage.verifiedPct !== null
                   ? ` (${classificationCoverage.verifiedPct}%)`
                   : ""}
               </Badge>
-              {onNavigateToReadiness &&
-                classificationCoverage.unverifiedCount > 0 && (
-                  <Button
-                    type="button"
-                    size="xs"
-                    variant="outline"
-                    onClick={onNavigateToReadiness}
-                  >
-                    Verify in Readiness &amp; Tags
-                  </Button>
+              {onNavigateToReadiness && (
+                <Button
+                  type="button"
+                  size="xs"
+                  variant="outline"
+                  onClick={onNavigateToReadiness}
+                >
+                  Organize Past Posts
+                </Button>
+              )}
+            </div>
+          </div>
+
+          {/* Compact single-strip summary + collapsible Notes & methodology */}
+          <div className="rounded-lg border bg-muted/20 px-3 py-2 flex flex-col gap-2 text-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+              <span className="text-muted-foreground break-words">
+                <strong className="text-foreground font-medium">
+                  {classificationCoverage.verifiedCount}/
+                  {classificationCoverage.totalPosts} posts organized
+                </strong>{" "}
+                · Comparing against your usual Reel · Correlations show trends,
+                not proof
+              </span>
+              <button
+                type="button"
+                aria-expanded={showMethodology}
+                onClick={() => setShowMethodology((prev) => !prev)}
+                className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:text-muted-foreground shrink-0 self-start sm:self-auto"
+              >
+                <Info className="size-3.5" />
+                <span>Notes &amp; methodology</span>
+                {showMethodology ? (
+                  <ChevronUp className="size-3.5" />
+                ) : (
+                  <ChevronDown className="size-3.5" />
                 )}
+              </button>
             </div>
-          </div>
 
-          {/* Classification coverage breakdown */}
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
-            <Badge variant="outline" className="font-mono">
-              Studio-Linked: {classificationCoverage.masterSyncedCount}
-            </Badge>
-            <Badge variant="outline" className="font-mono">
-              Manual Verified: {classificationCoverage.manualVerifiedCount}
-            </Badge>
-            <Badge
-              variant="outline"
-              className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-            >
-              Staged AI (Unverified): {classificationCoverage.stagedAiCount}
-            </Badge>
-            <Badge
-              variant="outline"
-              className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-            >
-              Unverified AI: {classificationCoverage.unverifiedAiCount}
-            </Badge>
-            <Badge variant="outline" className="font-mono text-muted-foreground">
-              Unclassified: {classificationCoverage.unclassifiedCount}
-            </Badge>
-          </div>
-        </CardHeader>
+            {showMethodology && (
+              <div className="border-t pt-2.5 flex flex-col gap-2.5">
+                {/* Classification coverage breakdown */}
+                <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                  <Badge variant="outline" className="font-mono">
+                    From Studio: {classificationCoverage.masterSyncedCount}
+                  </Badge>
+                  <Badge variant="outline" className="font-mono">
+                    Confirmed: {classificationCoverage.manualVerifiedCount}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                  >
+                    AI Ready for Review: {classificationCoverage.stagedAiCount}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                  >
+                    Unconfirmed AI: {classificationCoverage.unverifiedAiCount}
+                  </Badge>
+                  <Badge
+                    variant="outline"
+                    className="font-mono text-muted-foreground"
+                  >
+                    Needs Organizing: {classificationCoverage.unclassifiedCount}
+                  </Badge>
+                </div>
 
-        <CardContent className="flex flex-col gap-3">
-          {/* Explicit verification & missing duration callout */}
-          <div
-            role="note"
-            className="flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2.5 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-          >
-            <AlertTriangle className="size-4 shrink-0 mt-0.5" />
-            <div className="flex flex-col gap-1 min-w-0">
-              <span className="font-medium">
-                AI suggestions are NOT treated as verified until approved /
-                manually verified (or linked to a Studio draft). Posts without{" "}
-                <code className="font-mono">durationSec</code> omit video
-                completion/retention percentage.
-              </span>
-              <span className="text-[11px] opacity-90">
-                {SAMPLE_CONFIDENCE_DISCLOSURE}
-              </span>
-            </div>
-          </div>
+                {/* Explicit verification & missing duration callout */}
+                <div
+                  role="note"
+                  className="flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                  <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+                  <div className="flex flex-col gap-1 min-w-0">
+                    <span className="font-medium">
+                      AI suggestions are NOT treated as confirmed until you review
+                      and confirm them (or link a Studio draft). Video completion
+                      % is hidden when Instagram doesn&apos;t share video length.
+                    </span>
+                    <span className="text-[11px] opacity-90">
+                      {SAMPLE_CONFIDENCE_DISCLOSURE}
+                    </span>
+                  </div>
+                </div>
 
-          {/* Account snapshot separation & global limitations */}
-          <div className="rounded-lg border bg-muted/25 px-3 py-2.5 text-xs text-muted-foreground flex flex-col gap-1.5">
-            <div className="flex flex-wrap items-center justify-between gap-2 text-foreground font-medium">
-              <span className="inline-flex items-center gap-1.5">
-                <Info className="size-3.5 shrink-0" />
-                <span>Account Snapshot Separation &amp; Data Limitations</span>
-              </span>
-              <span className="font-mono text-[11px] text-muted-foreground">
-                Account snapshots kept separate:{" "}
-                {accountSnapshotSeparation.accountDailySnapshotCount} daily ·{" "}
-                {accountSnapshotSeparation.accountPeriodSnapshotCount} period
-              </span>
-            </div>
-            <p className="text-[11px] text-foreground/90">
-              {accountSnapshotSeparation.note}
-            </p>
-            {additionalGlobalLimitations.length > 0 && (
-              <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
-                {additionalGlobalLimitations.map((item) => (
-                  <li key={item} className="break-words">
-                    {item}
-                  </li>
-                ))}
-              </ul>
+                {/* Account snapshot separation & global limitations */}
+                <div className="rounded-lg border bg-background px-3 py-2 text-xs text-muted-foreground flex flex-col gap-1.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-foreground font-medium">
+                    <span>Whole-Account Totals &amp; Data Limitations</span>
+                    <span className="font-mono text-[11px] text-muted-foreground">
+                      Account snapshots kept separate:{" "}
+                      {accountSnapshotSeparation.accountDailySnapshotCount} daily ·{" "}
+                      {accountSnapshotSeparation.accountPeriodSnapshotCount} period
+                    </span>
+                  </div>
+                  <p className="text-[11px] text-foreground/90">
+                    {accountSnapshotSeparation.note}
+                  </p>
+                  {additionalGlobalLimitations.length > 0 && (
+                    <ul className="list-disc pl-4 space-y-0.5 text-[11px]">
+                      {additionalGlobalLimitations.map((item) => (
+                        <li key={item} className="break-words">
+                          {item}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              </div>
             )}
           </div>
-        </CardContent>
+        </CardHeader>
       </Card>
 
-      {/* 2. Intelligence Filter Controls & Sort Bar */}
+      {/* 2. Filter Controls & Sort Bar */}
       <div className="rounded-xl border bg-card p-3 flex flex-col gap-2.5">
         <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
           {/* Date range */}
@@ -724,7 +883,7 @@ export function PerformanceIntelligencePanel({
               <SelectTrigger
                 className="w-full sm:w-36"
                 size="sm"
-                aria-label="Intelligence date range"
+                aria-label="Date range"
               >
                 <SelectValue>
                   {(v: string | null) =>
@@ -746,7 +905,7 @@ export function PerformanceIntelligencePanel({
             </Select>
           </div>
 
-          {/* Verified Content Pillar */}
+          {/* Verified Content Pillar / Topic */}
           <div className="w-full sm:w-auto">
             <Select
               value={filters.vPillar}
@@ -757,33 +916,33 @@ export function PerformanceIntelligencePanel({
               <SelectTrigger
                 className="w-full sm:w-48"
                 size="sm"
-                aria-label="Verified content pillar filter"
+                aria-label="Confirmed topic filter"
               >
                 <SelectValue>
                   {(v: string | null) => {
-                    if (!v || v === "all") return "All verified pillars";
+                    if (!v || v === "all") return "All confirmed topics";
                     if (v === UNVERIFIED_PILLAR_FILTER) {
-                      return "Unverified / Unassigned";
+                      return "Needs topic / unverified";
                     }
                     return v;
                   }}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All verified pillars</SelectItem>
+                <SelectItem value="all">All confirmed topics</SelectItem>
                 {verifiedFilterOptions.pillars.map((pillar) => (
                   <SelectItem key={pillar} value={pillar}>
                     {pillar}
                   </SelectItem>
                 ))}
                 <SelectItem value={UNVERIFIED_PILLAR_FILTER}>
-                  Unverified / Unassigned
+                  Needs topic / unverified
                 </SelectItem>
               </SelectContent>
             </Select>
           </div>
 
-          {/* Verified Editorial Format */}
+          {/* Verified Editorial Format / Style */}
           <div className="w-full sm:w-auto">
             <Select
               value={filters.vFormat}
@@ -794,18 +953,18 @@ export function PerformanceIntelligencePanel({
               <SelectTrigger
                 className="w-full sm:w-48"
                 size="sm"
-                aria-label="Verified editorial format filter"
+                aria-label="Confirmed video style filter"
               >
                 <SelectValue>
                   {(v: string | null) =>
                     !v || v === "all"
-                      ? "All verified formats"
+                      ? "All confirmed styles"
                       : formatEditorialFormatLabel(v)
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All verified formats</SelectItem>
+                <SelectItem value="all">All confirmed styles</SelectItem>
                 {verifiedFilterOptions.editorialFormats.map((fmt) => (
                   <SelectItem key={fmt} value={fmt}>
                     {formatEditorialFormatLabel(fmt)}
@@ -826,18 +985,18 @@ export function PerformanceIntelligencePanel({
               <SelectTrigger
                 className="w-full sm:w-44"
                 size="sm"
-                aria-label="Verified language filter"
+                aria-label="Confirmed language filter"
               >
                 <SelectValue>
                   {(v: string | null) =>
                     !v || v === "all"
-                      ? "All verified languages"
+                      ? "All confirmed languages"
                       : formatLanguageLabel(v)
                   }
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All verified languages</SelectItem>
+                <SelectItem value="all">All confirmed languages</SelectItem>
                 {verifiedFilterOptions.languages.map((lang) => (
                   <SelectItem key={lang} value={lang}>
                     {formatLanguageLabel(lang)}
@@ -858,7 +1017,7 @@ export function PerformanceIntelligencePanel({
               <SelectTrigger
                 className="w-full sm:w-52"
                 size="sm"
-                aria-label="Sort performance intelligence posts"
+                aria-label="Sort posts"
               >
                 <SelectValue>
                   {(v: string | null) =>
@@ -896,25 +1055,25 @@ export function PerformanceIntelligencePanel({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] text-muted-foreground">
           <span>
             Showing {sortedPosts.length} post
-            {sortedPosts.length === 1 ? "" : "s"} · Peer baselines stay fixed
-            per (account, format) · Timestamps in IST (Asia/Kolkata)
+            {sortedPosts.length === 1 ? "" : "s"} · Benchmarks stay isolated
+            per account &amp; format · Times in IST
           </span>
           {verifiedFilterOptions.pillars.length === 0 && (
             <span className="text-amber-800 dark:text-amber-300">
-              0 verified pillars yet in this window — unapproved AI suggestions
-              never populate verified filters.
+              No confirmed topics in this window yet — AI suggestions appear
+              here only after you confirm them.
             </span>
           )}
         </div>
       </div>
 
-      {/* 3. Four Independent Performance Dimension Panels (2x2 on lg, 1 col on mobile) */}
+      {/* 3. Four Independent Outcome Cards (2x2 on lg, 1 col on mobile) */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Dimension 1: Discovery */}
+        {/* Outcome 1: Reach & Views */}
         <Card>
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>1. Discovery</CardTitle>
+              <CardTitle>1. Reach &amp; Views</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="font-mono text-[11px]">
                   Views {discovery.viewsCoverage.withData}/
@@ -926,13 +1085,13 @@ export function PerformanceIntelligencePanel({
               </div>
             </div>
             <CardDescription>
-              Cumulative reach &amp; view distribution and descriptive replay depth.
+              How far your posts travelled and whether viewers rewatched.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <DimensionStatTile
-                label="Total Views"
+                label="Views"
                 value={formatNullableInteger(discovery.totalViews)}
               />
               <DimensionStatTile
@@ -949,18 +1108,22 @@ export function PerformanceIntelligencePanel({
                 subtext={`Avg: ${formatNullableInteger(discovery.avgReach)}`}
               />
               <DimensionStatTile
-                label="Median Views / Reached Account"
+                label="Replays per Viewer"
                 value={formatViewsPerReach(
                   discovery.medianViewsPerReachedAccount
                 )}
-                neutralTag="Replay depth · neutral"
+                neutralTag="Informational · neutral"
               />
             </div>
 
-            {/* Account-level Format Peer Baselines */}
+            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+              {buildReachTakeaway(discovery)}
+            </p>
+
+            {/* Your Usual Reel Peer Baselines */}
             <div className="rounded-lg border bg-muted/15 p-2.5 flex flex-col gap-2">
               <div className="text-[11px] font-medium text-foreground">
-                Account &amp; Format Peer Baselines (Leave-One-Out Pool)
+                Your Usual Reel (Peer Benchmarks)
               </div>
               {accountPeerBaselines.length === 0 ? (
                 <p className="text-[11px] text-muted-foreground">
@@ -975,7 +1138,7 @@ export function PerformanceIntelligencePanel({
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="font-medium text-foreground">
-                          @{baseline.accountUsername} ·{" "}
+                          @{baseline.accountUsername} · Your Usual{" "}
                           {baseline.canonicalFormatLabel} ({baseline.totalPosts}{" "}
                           post{baseline.totalPosts === 1 ? "" : "s"})
                         </span>
@@ -1024,22 +1187,21 @@ export function PerformanceIntelligencePanel({
           </CardContent>
         </Card>
 
-        {/* Dimension 2: Engagement */}
+        {/* Outcome 2: Reactions & Comments */}
         <Card>
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>2. Engagement</CardTitle>
+              <CardTitle>2. Reactions &amp; Comments</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="font-mono text-[11px]">
-                  n={erSampleCount} ER · {engagement.coverage.withData}/
+                  n={erSampleCount} · {engagement.coverage.withData}/
                   {engagement.coverage.total} posts
                 </Badge>
                 <ConfidenceTierBadge tier={engagement.confidenceTier} />
               </div>
             </div>
             <CardDescription>
-              Interaction components shown separately alongside reach-normalized
-              engagement rates.
+              Likes and comments measured against how many people saw each post.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -1050,7 +1212,7 @@ export function PerformanceIntelligencePanel({
                 subtext={`Median: ${formatNullableInteger(engagement.medianTotalInteractions)}`}
               />
               <DimensionStatTile
-                label="Median ER by Reach"
+                label="Median Engagement Rate"
                 value={formatNullablePercent(
                   engagement.medianEngagementRateByReach,
                   { decimals: 2 }
@@ -1066,7 +1228,7 @@ export function PerformanceIntelligencePanel({
                 value={formatNullableInteger(engagement.totalComments)}
               />
               <DimensionStatTile
-                label="Median Comment Rate / Reach"
+                label="Comment Rate"
                 value={formatNullablePercent(
                   engagement.medianCommentRateByReach,
                   { decimals: 2 }
@@ -1074,17 +1236,21 @@ export function PerformanceIntelligencePanel({
               />
             </div>
 
+            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+              {buildReactionsTakeaway(engagement)}
+            </p>
+
             <div className="rounded-md border border-dashed px-2.5 py-2 text-[11px] text-muted-foreground mt-auto">
               {engagement.disclosure}
             </div>
           </CardContent>
         </Card>
 
-        {/* Dimension 3: Audience Resonance */}
+        {/* Outcome 3: What People Found Valuable */}
         <Card>
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>3. Audience Resonance</CardTitle>
+              <CardTitle>3. What People Found Valuable</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="font-mono text-[11px]">
                   Saves {resonance.coverage.withSaveRate}/
@@ -1098,8 +1264,8 @@ export function PerformanceIntelligencePanel({
               </div>
             </div>
             <CardDescription>
-              High-signal saves, shares, and Reels watch time (nulls preserved
-              honestly).
+              Saves, shares, and Reel watch time — kept blank whenever
+              Instagram doesn&apos;t return a number.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -1109,7 +1275,7 @@ export function PerformanceIntelligencePanel({
                 value={formatNullableInteger(resonance.totalSaves)}
               />
               <DimensionStatTile
-                label="Median Save Rate / Reach"
+                label="Median Save Rate"
                 value={formatNullablePercent(resonance.medianSaveRateByReach, {
                   decimals: 2,
                 })}
@@ -1120,7 +1286,7 @@ export function PerformanceIntelligencePanel({
                 value={formatNullableInteger(resonance.totalShares)}
               />
               <DimensionStatTile
-                label="Median Share Rate / Reach"
+                label="Median Share Rate"
                 value={formatNullablePercent(
                   resonance.medianShareRateByReach,
                   { decimals: 2 }
@@ -1132,9 +1298,21 @@ export function PerformanceIntelligencePanel({
                 value={formatWatchTimeMs(resonance.medianAvgWatchTimeMs, {
                   fallback: watchTimeMissingFallback,
                 })}
-                subtext="Completion % omitted when durationSec unavailable"
+                subtext={
+                  data.posts.some(
+                    (p) =>
+                      p.canonicalFormat === "REEL" &&
+                      p.classification.durationSec === null
+                  )
+                    ? "Video length unavailable from Instagram"
+                    : undefined
+                }
               />
             </div>
+
+            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+              {buildResonanceTakeaway(resonance)}
+            </p>
 
             <div className="rounded-md border border-dashed px-2.5 py-2 text-[11px] text-muted-foreground mt-auto">
               {resonance.disclosure}
@@ -1142,41 +1320,40 @@ export function PerformanceIntelligencePanel({
           </CardContent>
         </Card>
 
-        {/* Dimension 4: Business Outcomes */}
+        {/* Outcome 4: Enquiries Generated */}
         <Card>
           <CardHeader className="pb-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle>4. Business Outcomes</CardTitle>
+              <CardTitle>4. Enquiries Generated</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Badge variant="outline" className="font-mono text-[11px]">
                   {business.postsWithAttributedLeads}/{business.postCount} posts
-                  w/ leads
+                  w/ enquiries
                 </Badge>
-                <Badge variant="secondary">Lead.contentId Only</Badge>
+                <Badge variant="secondary">Direct Comment Enquiries</Badge>
               </div>
             </div>
             <CardDescription>
-              Direct DB Lead attributions strictly via{" "}
-              <code className="font-mono">Lead.contentId</code> (never inferred
-              from comments, likes, or saves).
+              Real followers who asked for help in comments on each post — never
+              guessed from likes or views.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <DimensionStatTile
-                label="Attributed Leads"
+                label="Direct Enquiries"
                 value={formatNullableInteger(business.totalAttributedLeads)}
               />
               <DimensionStatTile
-                label="Posts w/ Leads"
+                label="Posts w/ Enquiries"
                 value={formatNullableInteger(business.postsWithAttributedLeads)}
               />
               <DimensionStatTile
-                label="High-Intent Leads"
+                label="High-Intent Enquiries"
                 value={formatNullableInteger(business.highIntentLeadCount)}
               />
               <DimensionStatTile
-                label="Avg Lead Score"
+                label="Avg Enquiry Score"
                 value={
                   business.avgLeadScore !== null
                     ? business.avgLeadScore.toFixed(1)
@@ -1184,19 +1361,23 @@ export function PerformanceIntelligencePanel({
                 }
               />
               <DimensionStatTile
-                label="Max Lead Score"
+                label="Best Enquiry Score"
                 value={formatNullableInteger(business.maxLeadScore)}
               />
             </div>
 
+            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+              {buildEnquiriesTakeaway(business)}
+            </p>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
               <div className="rounded-lg border p-2.5 flex flex-col gap-1.5">
                 <div className="text-[11px] font-medium text-muted-foreground">
-                  Lead Status Distribution
+                  Enquiry Status
                 </div>
                 {business.leadStatusDistribution.length === 0 ? (
                   <span className="text-[11px] text-muted-foreground">
-                    No attributed leads in current view.
+                    No enquiries in current view.
                   </span>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1215,11 +1396,11 @@ export function PerformanceIntelligencePanel({
 
               <div className="rounded-lg border p-2.5 flex flex-col gap-1.5">
                 <div className="text-[11px] font-medium text-muted-foreground">
-                  Lead Intent Distribution
+                  What They Asked For
                 </div>
                 {business.leadIntentDistribution.length === 0 ? (
                   <span className="text-[11px] text-muted-foreground">
-                    No attributed lead intents in current view.
+                    No enquiry topics in current view.
                   </span>
                 ) : (
                   <div className="flex flex-wrap gap-1.5">
@@ -1249,7 +1430,7 @@ export function PerformanceIntelligencePanel({
         <Card>
           <CardContent className="py-8 flex flex-col items-center justify-center gap-3 text-center">
             <p className="text-sm text-muted-foreground">
-              No posts match the selected Performance Intelligence filters.
+              No posts match the selected filters.
             </p>
             {hasActiveIntelligenceFilters && (
               <Button
@@ -1286,14 +1467,14 @@ export function PerformanceIntelligencePanel({
             <Table className="table-fixed w-full">
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-[26%]">
-                    Post, Age &amp; Verified Status
+                  <TableHead className="w-[24%]">
+                    Post, Age &amp; Status
                   </TableHead>
-                  <TableHead className="w-[15%]">Discovery</TableHead>
-                  <TableHead className="w-[15%]">Engagement</TableHead>
-                  <TableHead className="w-[16%]">Resonance</TableHead>
-                  <TableHead className="w-[16%]">Business</TableHead>
-                  <TableHead className="w-[12%] text-right">Actions</TableHead>
+                  <TableHead className="w-[14%]">Reach &amp; Views</TableHead>
+                  <TableHead className="w-[14%]">Reactions</TableHead>
+                  <TableHead className="w-[15%]">Valuable</TableHead>
+                  <TableHead className="w-[15%]">Enquiries</TableHead>
+                  <TableHead className="w-[18%] text-right">Actions</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -1364,6 +1545,10 @@ function FragmentRow({
               {snippet}
             </p>
 
+            <p className="text-[11px] text-muted-foreground break-words leading-snug">
+              {buildPostPlainSummary(post)}
+            </p>
+
             <div className="text-[11px] text-muted-foreground font-mono space-y-0.5">
               <div>
                 Published: {formatIstShortDate(post.publishedAt)} · Age:{" "}
@@ -1426,7 +1611,7 @@ function FragmentRow({
                 })}
               </span>
               <span className="text-muted-foreground font-sans">
-                Replay depth:
+                Replays/viewer:
               </span>
               <span className="text-right">
                 {formatViewsPerReach(post.discovery.viewsPerReachedAccount, {
@@ -1462,7 +1647,7 @@ function FragmentRow({
           <div className="flex flex-col gap-1.5 text-xs">
             <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 font-mono tabular-nums">
               <span className="text-muted-foreground font-sans">
-                ER (Reach):
+                Eng. Rate:
               </span>
               <span className="font-semibold text-right">
                 {formatNullablePercent(post.engagement.engagementRateByReach, {
@@ -1501,7 +1686,7 @@ function FragmentRow({
             </div>
             <div className="flex flex-col gap-1 pt-0.5 border-t">
               <div className="text-[11px] text-muted-foreground font-mono">
-                ER med:{" "}
+                Eng. Rate med:{" "}
                 {formatNullablePercent(
                   post.engagement.engagementRateByReachComparison
                     .baselineMedian,
@@ -1592,7 +1777,7 @@ function FragmentRow({
         <TableCell className="whitespace-normal">
           <div className="flex flex-col gap-1.5 text-xs">
             <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 font-mono tabular-nums">
-              <span className="text-muted-foreground font-sans">Leads:</span>
+              <span className="text-muted-foreground font-sans">Enquiries:</span>
               <span className="font-semibold text-right">
                 {post.business.attributedLeadCount}
               </span>
@@ -1611,7 +1796,7 @@ function FragmentRow({
             </div>
             <div className="flex flex-col gap-1 pt-0.5 border-t">
               <div className="text-[11px] text-muted-foreground font-mono">
-                Leads med:{" "}
+                Enq. med:{" "}
                 {formatNullableInteger(
                   post.business.leadCountComparison.baselineMedian
                 )}{" "}
@@ -1631,8 +1816,8 @@ function FragmentRow({
         </TableCell>
 
         {/* Column 6: Actions */}
-        <TableCell className="text-right">
-          <div className="flex flex-col items-end gap-1.5">
+        <TableCell className="text-right whitespace-normal">
+          <div className="flex flex-col items-end gap-1.5 min-w-0">
             <Button
               type="button"
               size="xs"
@@ -1653,6 +1838,13 @@ function FragmentRow({
             >
               Post Detail
               <ArrowUpRight className="size-3" />
+            </Link>
+            <Link
+              href={buildTrySimilarStudioHref(post)}
+              className={`${buttonVariants({ size: "xs", variant: "outline" })} max-w-full whitespace-normal text-right h-auto py-1 leading-tight`}
+            >
+              <Sparkles className="size-3 shrink-0" />
+              <span>Try Similar Idea in Studio</span>
             </Link>
           </div>
         </TableCell>
@@ -1703,6 +1895,10 @@ function MobilePostIntelligenceCard({
           {snippet}
         </p>
 
+        <p className="text-xs text-muted-foreground break-words">
+          {buildPostPlainSummary(post)}
+        </p>
+
         <div className="text-[11px] text-muted-foreground font-mono space-y-0.5">
           <div>
             Published: {formatIstShortDate(post.publishedAt)} · Age at snapshot:{" "}
@@ -1744,7 +1940,7 @@ function MobilePostIntelligenceCard({
           {/* Discovery */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-medium text-foreground">Discovery</span>
+              <span className="font-medium text-foreground">Reach &amp; Views</span>
               <ConfidenceTierBadge
                 tier={post.discovery.viewsComparison.confidenceTier}
                 sampleCount={post.discovery.viewsComparison.sampleCount}
@@ -1798,7 +1994,7 @@ function MobilePostIntelligenceCard({
           {/* Engagement */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-medium text-foreground">Engagement</span>
+              <span className="font-medium text-foreground">Reactions</span>
               <ConfidenceTierBadge
                 tier={
                   post.engagement.engagementRateByReachComparison.confidenceTier
@@ -1812,7 +2008,7 @@ function MobilePostIntelligenceCard({
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
               <div className="min-w-0">
                 <div className="text-[10px] text-muted-foreground font-sans">
-                  ER (Reach)
+                  Eng. Rate
                 </div>
                 <div className="font-semibold break-words">
                   {formatNullablePercent(
@@ -1861,7 +2057,7 @@ function MobilePostIntelligenceCard({
           {/* Resonance */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-medium text-foreground">Resonance</span>
+              <span className="font-medium text-foreground">Valuable</span>
               <ConfidenceTierBadge
                 tier={post.resonance.saveRateByReachComparison.confidenceTier}
                 sampleCount={
@@ -1920,7 +2116,7 @@ function MobilePostIntelligenceCard({
           {/* Business */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex items-center justify-between gap-1">
-              <span className="font-medium text-foreground">Business</span>
+              <span className="font-medium text-foreground">Enquiries</span>
               <ConfidenceTierBadge
                 tier={post.business.leadCountComparison.confidenceTier}
                 sampleCount={post.business.leadCountComparison.sampleCount}
@@ -1930,7 +2126,7 @@ function MobilePostIntelligenceCard({
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
               <div className="min-w-0">
                 <div className="text-[10px] text-muted-foreground font-sans">
-                  Leads
+                  Enquiries
                 </div>
                 <div className="font-semibold">
                   {post.business.attributedLeadCount}
@@ -1978,6 +2174,13 @@ function MobilePostIntelligenceCard({
           >
             Post Detail
             <ArrowUpRight className="size-3.5" />
+          </Link>
+          <Link
+            href={buildTrySimilarStudioHref(post)}
+            className={`${buttonVariants({ size: "sm", variant: "outline" })} w-full sm:w-auto justify-center whitespace-normal text-center h-auto py-1.5`}
+          >
+            <Sparkles className="size-3.5 shrink-0" />
+            <span>Try Similar Idea in Studio</span>
           </Link>
         </div>
 
@@ -2063,6 +2266,29 @@ function PostFourDimensionalBreakdown({
 
   return (
     <div className="flex flex-col gap-4 min-w-0">
+      {/* Plain-language summary + Studio shortcut */}
+      <div className="rounded-lg border bg-background px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+        <span className="text-foreground font-medium break-words">
+          {buildPostPlainSummary(post)}
+        </span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Link
+            href={`/analytics/${post.id}`}
+            className={buttonVariants({ size: "xs", variant: "ghost" })}
+          >
+            Post Detail
+            <ArrowUpRight className="size-3" />
+          </Link>
+          <Link
+            href={buildTrySimilarStudioHref(post)}
+            className={buttonVariants({ size: "xs", variant: "outline" })}
+          >
+            <Sparkles className="size-3" />
+            <span>Try Similar Idea in Studio</span>
+          </Link>
+        </div>
+      </div>
+
       {/* Top row: Snapshot Maturity & Age-Matched Discovery Subgroup */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 text-xs min-w-0">
@@ -2141,7 +2367,7 @@ function PostFourDimensionalBreakdown({
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 text-xs min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-foreground">
-              Verified Classification &amp; Editorial Context
+              Confirmed Tags &amp; Post Context
             </span>
             <ClassificationStatusBadge source={classification.source} />
           </div>
@@ -2150,42 +2376,52 @@ function PostFourDimensionalBreakdown({
             <div className="grid grid-cols-2 gap-2 text-[11px]">
               <div>
                 <span className="text-muted-foreground block">
-                  Verified Pillar
+                  Main Topic
                 </span>
                 <span className="font-medium text-foreground">
-                  {classification.verifiedPillar ?? "Unassigned"}
+                  {classification.verifiedPillar ?? "Not set"}
                 </span>
               </div>
               <div>
                 <span className="text-muted-foreground block">
-                  Editorial Format
+                  Video Style
                 </span>
                 <span className="font-medium text-foreground">
-                  {formatEditorialFormatLabel(classification.verifiedFormat)}
+                  {classification.verifiedFormat
+                    ? formatEditorialFormatLabel(classification.verifiedFormat)
+                    : "Not checked / Optional"}
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">Language</span>
+                <span className="text-muted-foreground block">
+                  Spoken Language
+                </span>
                 <span className="font-medium text-foreground">
-                  {formatLanguageLabel(classification.verifiedLanguage)}
+                  {classification.verifiedLanguage
+                    ? formatLanguageLabel(classification.verifiedLanguage)
+                    : "Not checked / Optional"}
                 </span>
               </div>
               <div>
                 <span className="text-muted-foreground block">Tone</span>
                 <span className="font-medium text-foreground">
-                  {formatToneLabel(classification.verifiedTone)}
+                  {classification.verifiedTone
+                    ? formatToneLabel(classification.verifiedTone)
+                    : "Not checked / Optional"}
                 </span>
               </div>
               <div>
                 <span className="text-muted-foreground block">
-                  Hook Pattern
+                  Opening Style
                 </span>
                 <span className="font-medium text-foreground">
                   {formatHookPatternLabel(classification.verifiedHookPattern)}
                 </span>
               </div>
               <div>
-                <span className="text-muted-foreground block">CTA Type</span>
+                <span className="text-muted-foreground block">
+                  Viewer Action
+                </span>
                 <span className="font-medium text-foreground">
                   {formatCtaTypeLabel(classification.verifiedCtaType)}
                 </span>
@@ -2193,7 +2429,7 @@ function PostFourDimensionalBreakdown({
               {classification.hookText && (
                 <div className="col-span-2">
                   <span className="text-muted-foreground block">
-                    Verified Hook Text
+                    Opening Line
                   </span>
                   <span className="text-foreground break-words">
                     &ldquo;{classification.hookText}&rdquo;
@@ -2203,7 +2439,7 @@ function PostFourDimensionalBreakdown({
               {classification.ctaText && (
                 <div className="col-span-2">
                   <span className="text-muted-foreground block">
-                    Verified CTA
+                    Action Prompt
                   </span>
                   <span className="text-foreground break-words">
                     {classification.ctaText}
@@ -2214,10 +2450,10 @@ function PostFourDimensionalBreakdown({
           ) : (
             <div className="rounded-md border border-dashed p-2.5 text-[11px] text-muted-foreground">
               {classification.source === "staged_ai"
-                ? "This post has an unapproved staged AI suggestion only. Per Creator OS safety rules, unverified AI fields are hidden from verified performance dimensions until manually reviewed."
+                ? "This post has an unconfirmed AI suggestion only. Unconfirmed AI fields stay hidden from verified analytics until you review and confirm them."
                 : classification.source === "unverified_ai"
-                  ? "This post has unverified AI-inferred tags (`manuallyVerified: false`) and is excluded from verified dimensions until approved."
-                  : "No verified classification exists yet. Link to a Studio draft or classify in Readiness & Tags."}
+                  ? "This post has unconfirmed AI tags and stays hidden from verified analytics until you confirm them."
+                  : "Not organized yet. Link to a Studio draft or organize in Organize Past Posts."}
             </div>
           )}
         </div>
@@ -2228,7 +2464,7 @@ function PostFourDimensionalBreakdown({
         {/* Discovery Breakdown */}
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
-            Discovery vs Same-Format Peers ({post.canonicalFormatLabel})
+            Reach &amp; Views vs Same-Format Peers ({post.canonicalFormatLabel})
           </div>
           <ComparisonMetricRow
             label="Views"
@@ -2243,21 +2479,21 @@ function PostFourDimensionalBreakdown({
             snapshotStatus={post.snapshotStatus}
           />
           <ComparisonMetricRow
-            label="Views / Reached Account"
+            label="Replays per Viewer"
             comparison={discovery.viewsPerReachedAccountComparison}
             kind="ratio"
             snapshotStatus={post.snapshotStatus}
-            neutralNote="Replay depth · neutral"
+            neutralNote="Informational · neutral"
           />
         </div>
 
-        {/* Engagement Breakdown */}
+        {/* Reactions Breakdown */}
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
-            Engagement Components vs Same-Format Peers
+            Reactions &amp; Comments vs Same-Format Peers
           </div>
           <ComparisonMetricRow
-            label="ER by Reach"
+            label="Engagement Rate"
             comparison={engagement.engagementRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
@@ -2294,16 +2530,16 @@ function PostFourDimensionalBreakdown({
         {/* Resonance Breakdown */}
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
-            Audience Resonance vs Same-Format Peers
+            What People Found Valuable vs Same-Format Peers
           </div>
           <ComparisonMetricRow
-            label="Save Rate by Reach"
+            label="Save Rate"
             comparison={resonance.saveRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
           />
           <ComparisonMetricRow
-            label="Share Rate by Reach"
+            label="Share Rate"
             comparison={resonance.shareRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
@@ -2329,7 +2565,7 @@ function PostFourDimensionalBreakdown({
               !resonance.watchTimeSupported
                 ? "Reels only"
                 : classification.durationSec === null
-                  ? "Completion % omitted"
+                  ? "Video length unavailable from IG"
                   : undefined
             }
           />
@@ -2339,7 +2575,7 @@ function PostFourDimensionalBreakdown({
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
-              Business Outcomes (Strict Lead.contentId)
+              Enquiries Generated (Direct Comment Enquiries)
             </span>
             <Badge variant="outline" className="font-mono text-[11px]">
               {business.attributedLeadCount} attributed
@@ -2347,7 +2583,7 @@ function PostFourDimensionalBreakdown({
           </div>
 
           <ComparisonMetricRow
-            label="Attributed Leads"
+            label="Direct Enquiries"
             comparison={business.leadCountComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
@@ -2355,8 +2591,7 @@ function PostFourDimensionalBreakdown({
 
           {business.leads.length === 0 ? (
             <div className="rounded-md border border-dashed p-2.5 text-[11px] text-muted-foreground">
-              No Leads explicitly attributed to this post via{" "}
-              <code className="font-mono">Lead.contentId</code>.
+              No comment enquiries attributed to this post yet.
             </div>
           ) : (
             <div className="flex flex-col gap-1.5 max-h-64 overflow-y-auto pr-0.5">

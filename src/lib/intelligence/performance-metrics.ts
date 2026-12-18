@@ -38,14 +38,14 @@ export type SampleConfidenceTier =
   | "strong";
 
 export const SAMPLE_CONFIDENCE_LABELS: Record<SampleConfidenceTier, string> = {
-  insufficient: "Insufficient (n < 3)",
-  low: "Low sample (n = 3–4)",
-  moderate: "Moderate sample (n = 5–9)",
-  strong: "Strong sample (n ≥ 10)",
+  insufficient: "Too few posts yet (< 3)",
+  low: "Early history (3–4 posts)",
+  moderate: "Steady history (5–9 posts)",
+  strong: "Reliable history (10+ posts)",
 };
 
 export const SAMPLE_CONFIDENCE_DISCLOSURE =
-  "Sample confidence tiers (Insufficient <3, Low 3–4, Moderate 5–9, Strong ≥10) are peer sample-size indicators only and are not guarantees of statistical significance.";
+  "History labels (Too few <3, Early 3–4, Steady 5–9, Reliable 10+) only show how many other posts exist for comparison — they are not statistical guarantees.";
 
 export type PeerComparisonDirection =
   | "above"
@@ -136,17 +136,17 @@ function describeMetricStatusLimitation(
     case "ok":
       return null;
     case "null_pending":
-      return `${metricLabel} is still pending processing from Instagram Insights.`;
+      return `${metricLabel}: Instagram didn't provide this metric yet (still pending).`;
     case "unsupported":
-      return `${metricLabel} is unsupported for this media format on Instagram Insights.`;
+      return `${metricLabel}: Not provided by Instagram for this post style.`;
     case "permission_denied":
-      return `${metricLabel} could not be fetched due to missing Insights permissions.`;
+      return `${metricLabel} couldn't be loaded because an Instagram Insights permission is missing.`;
     case "threshold_unmet":
-      return `${metricLabel} did not meet Meta Insights minimum reporting thresholds.`;
+      return `${metricLabel} didn't reach Instagram's minimum reporting threshold.`;
     case "retention_expired":
-      return `${metricLabel} is unavailable because Meta's Insights retention window expired.`;
+      return `${metricLabel} is no longer available because Instagram's history retention window expired.`;
     case "error":
-      return `${metricLabel} encountered an API sync error.`;
+      return `${metricLabel} couldn't be loaded due to a temporary Instagram sync error.`;
   }
 }
 
@@ -183,17 +183,17 @@ export function compareMetricToPeerMedian(
     if (statusNote) limitations.push(statusNote);
   } else if (cleanActual === null) {
     limitations.push(
-      `${metricLabel} value is unavailable (preserved as null, not coerced to 0).`
+      `${metricLabel}: Instagram didn't provide this metric yet (kept blank instead of 0).`
     );
   }
 
   if (confidenceTier === "insufficient") {
     limitations.push(
-      `Insufficient peer sample (n = ${sampleCount} < 3); peer median baseline is unavailable (confidence tiers reflect sample size, not statistical significance).`
+      `Too few similar posts yet (${sampleCount} of 3 needed) to show your usual benchmark.`
     );
   } else if (confidenceTier === "low") {
     limitations.push(
-      `Low peer sample size (n = ${sampleCount}); sample confidence tier reflects sample count only, not statistical significance.`
+      `Early history (${sampleCount} similar posts) — history labels only show post count, not guarantees.`
     );
   }
 
@@ -209,11 +209,11 @@ export function compareMetricToPeerMedian(
   if (cleanActual !== null && baselineMedian !== null) {
     if (baselineMedian === 0) {
       limitations.push(
-        "Percentage difference unavailable because peer median is 0."
+        "Percentage change hidden because your usual post is 0."
       );
     } else if (baselineMedian < 0) {
       limitations.push(
-        "Percentage difference unavailable because peer median is negative."
+        "Percentage change hidden because your usual post is below 0."
       );
     }
   }

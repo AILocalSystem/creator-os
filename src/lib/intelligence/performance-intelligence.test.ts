@@ -6,12 +6,14 @@ import { db } from "@/lib/db";
 import { createFixture } from "@/test-utils/fixture";
 import {
   SAMPLE_CONFIDENCE_DISCLOSURE,
+  SAMPLE_CONFIDENCE_LABELS,
   compareMetricToPeerMedian,
   computePostAgeInfo,
   computeViewsPerReachedAccount,
   getSampleConfidenceTier,
   normalizeCanonicalFormat,
 } from "./performance-metrics";
+import { saveContentClassification } from "./classify-content";
 import {
   getPerformanceIntelligenceData,
   resolveVerifiedClassification,
@@ -58,7 +60,11 @@ test("2 & 4. Median benchmarks (odd/even peers) and sample-size confidence tier 
   assert.equal(getSampleConfidenceTier(9), "moderate");
   assert.equal(getSampleConfidenceTier(10), "strong");
   assert.equal(getSampleConfidenceTier(25), "strong");
-  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("not guarantees of statistical significance"));
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.insufficient, "Too few posts yet (< 3)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.low, "Early history (3–4 posts)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.moderate, "Steady history (5–9 posts)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.strong, "Reliable history (10+ posts)");
+  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("not statistical guarantees"));
 
   // Insufficient (<3) returns null baselineMedian, null diffs, unavailable direction
   const insuff = compareMetricToPeerMedian(500, [100, 200, null, undefined], {
@@ -122,7 +128,7 @@ test("5 & 12. Null/status preservation, baseline===0, negative baseline, and neu
   assert.equal(missingActual.pctDiff, null);
   assert.equal(missingActual.direction, "unavailable");
   assert.equal(missingActual.status, "unsupported");
-  assert.ok(missingActual.limitations.some((l) => l.includes("unsupported")));
+  assert.ok(missingActual.limitations.some((l) => l.includes("Not provided by Instagram")));
 
   // Explicit 0 actual IS preserved as 0 (not null)
   const zeroActual = compareMetricToPeerMedian(0, [10, 20, 30], {
@@ -146,7 +152,7 @@ test("5 & 12. Null/status preservation, baseline===0, negative baseline, and neu
   assert.equal(zeroBaseline.direction, "neutral");
   assert.ok(
     zeroBaseline.limitations.some((l) =>
-      l.includes("Percentage difference unavailable because peer median is 0")
+      l.includes("Percentage change hidden because your usual post is 0")
     )
   );
 
@@ -962,9 +968,9 @@ test("5, 9, 10, 13. Handles pending/expired/permission errors, missing duration,
     assert.equal(pendingPost.classification.verified, false);
     assert.equal(pendingPost.classification.source, "staged_ai");
     assert.equal(pendingPost.classification.verifiedPillar, null);
-    assert.ok(pendingPost.limitations.some((l) => l.includes("pending")));
-    assert.ok(pendingPost.limitations.some((l) => l.includes("durationSec")));
-    assert.ok(pendingPost.limitations.some((l) => l.includes("staged AI")));
+    assert.ok(pendingPost.limitations.some((l) => l.includes("still pending")));
+    assert.ok(pendingPost.limitations.some((l) => l.includes("Video length isn't provided")));
+    assert.ok(pendingPost.limitations.some((l) => l.includes("unreviewed AI suggestion")));
 
     const expiredPost = data.posts.find((p) => p.id === p2.id);
     assert.ok(expiredPost);
@@ -979,7 +985,7 @@ test("5, 9, 10, 13. Handles pending/expired/permission errors, missing duration,
     assert.equal(expiredPost.classification.verifiedPillar, null);
     assert.ok(expiredPost.limitations.some((l) => l.includes("retention")));
     assert.ok(expiredPost.limitations.some((l) => l.includes("permission")));
-    assert.ok(expiredPost.limitations.some((l) => l.includes("durationSec")));
+    assert.ok(expiredPost.limitations.some((l) => l.includes("Video length isn't provided")));
 
     // Filtering by an unapproved AI pillar must return 0 posts
     const filterByUnapproved = await getPerformanceIntelligenceData(
@@ -987,6 +993,30 @@ test("5, 9, 10, 13. Handles pending/expired/permission errors, missing duration,
       { verifiedPillar: "Unverified AI Pillar", now: NOW }
     );
     assert.equal(filterByUnapproved.posts.length, 0);
+
+    // Verify no developer field identifiers leak into user-facing global/panel disclosures
+    const allDisclosures = [
+      ...data.globalLimitations,
+      data.dimensionSummaries.discovery.disclosure,
+      data.dimensionSummaries.engagement.disclosure,
+      data.dimensionSummaries.resonance.disclosure,
+      data.dimensionSummaries.business.disclosure,
+      data.accountSnapshotSeparation.note,
+    ].join("\n");
+    for (const devToken of [
+      "Lead.contentId",
+      "durationSec",
+      "ContentClassification",
+      "aiSuggestionJson",
+      "publishedAt",
+      "MasterContent",
+    ]) {
+      assert.equal(
+        allDisclosures.includes(devToken),
+        false,
+        `User-facing disclosures must not leak developer identifier ${devToken}`
+      );
+    }
   } finally {
     await db.contentClassification.deleteMany({
       where: { accountId: fixture.account.id },
@@ -995,6 +1025,75 @@ test("5, 9, 10, 13. Handles pending/expired/permission errors, missing duration,
       where: { contentId: { in: [fixture.content.id, ...extraIds] } },
     });
     await db.content.deleteMany({ where: { id: { in: extraIds } } });
+    await fixture.cleanup();
+  }
+});
+
+test("confirm_ai-saved post (ai_inferred + manuallyVerified: true, nullable format/language) is treated as verified without fabricating format or language", async () => {
+  const fixture = await createFixture();
+  try {
+    await db.content.update({
+      where: { id: fixture.content.id },
+      data: {
+        contentType: "reel",
+        mediaProductType: "REELS",
+        publishedAt: new Date("2026-12-12T00:00:00.000Z"),
+      },
+    });
+    await db.analyticsSnapshot.create({
+      data: {
+        contentId: fixture.content.id,
+        capturedAt: new Date("2026-12-18T00:00:00.000Z"),
+        status: "ok",
+        views: 2500,
+        reach: 1800,
+      },
+    });
+
+    const saved = await saveContentClassification([fixture.account.id], {
+      contentId: fixture.content.id,
+      pillar: "Confirmed AI Pillar",
+      editorialFormat: null,
+      language: null,
+      tone: "practical_direct",
+      hookText: "Confirmed opening line",
+      hookPattern: "problem_callout",
+      ctaText: 'Comment "YES"',
+      ctaType: "keyword_comment",
+      mode: "confirm_ai",
+    });
+    assert.equal(saved.ok, true);
+    if (saved.ok) {
+      assert.equal(saved.classificationSource, "ai_inferred");
+      assert.equal(saved.manuallyVerified, true);
+    }
+
+    const data = await getPerformanceIntelligenceData([fixture.account], {
+      now: NOW,
+    });
+    assert.equal(data.posts.length, 1);
+    const post = data.posts[0];
+    assert.equal(post.classification.verified, true);
+    assert.equal(post.classification.verifiedPillar, "Confirmed AI Pillar");
+    assert.equal(post.classification.verifiedFormat, null);
+    assert.equal(post.classification.verifiedLanguage, null);
+
+    assert.deepEqual(data.verifiedFilterOptions.pillars, ["Confirmed AI Pillar"]);
+    assert.deepEqual(data.verifiedFilterOptions.editorialFormats, []);
+    assert.deepEqual(data.verifiedFilterOptions.languages, []);
+
+    const filtered = await getPerformanceIntelligenceData([fixture.account], {
+      verifiedPillar: "Confirmed AI Pillar",
+      now: NOW,
+    });
+    assert.equal(filtered.posts.length, 1);
+  } finally {
+    await db.contentClassification.deleteMany({
+      where: { accountId: fixture.account.id },
+    });
+    await db.analyticsSnapshot.deleteMany({
+      where: { contentId: fixture.content.id },
+    });
     await fixture.cleanup();
   }
 });

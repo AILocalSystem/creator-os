@@ -717,7 +717,7 @@ function buildEmptyResponse(
         medianViewsPerReachedAccount: null,
         confidenceTier: "insufficient",
         disclosure:
-          "Post-level reach is never summed into unique account reach. Cumulative post stats reflect snapshot capture age.",
+          "Individual post reach is never added together into account reach, because the same people can see multiple posts. Totals reflect when stats were captured.",
       },
       engagement: {
         postCount: 0,
@@ -731,7 +731,7 @@ function buildEmptyResponse(
         totalComments: null,
         confidenceTier: "insufficient",
         disclosure:
-          "Engagement rates require positive post reach; missing or zero-reach posts are preserved as null.",
+          "Engagement rates require positive post reach; posts missing reach or with zero reach stay blank rather than shown as 0%.",
       },
       resonance: {
         postCount: 0,
@@ -750,7 +750,7 @@ function buildEmptyResponse(
         medianAvgWatchTimeMs: null,
         confidenceTier: "insufficient",
         disclosure:
-          "Watch time applies only to Reels; completion/retention percentage is omitted when duration is unavailable.",
+          "Watch time applies only to Reels; completion % is hidden when Instagram doesn't provide video length.",
       },
       business: {
         postCount: 0,
@@ -762,7 +762,7 @@ function buildEmptyResponse(
         leadStatusDistribution: [],
         leadIntentDistribution: [],
         disclosure:
-          "Business outcomes reflect Leads explicitly attributed via Lead.contentId, independent from general comments or likes.",
+          "Enquiries count only real followers who came from comments on this post, kept separate from general likes or comments.",
       },
     },
     classificationCoverage: {
@@ -786,7 +786,7 @@ function buildEmptyResponse(
       accountDailySnapshotCount: 0,
       accountPeriodSnapshotCount: 0,
       combinedWithMediaMetrics: false,
-      note: "Account-level snapshots are strictly separated from media-level analytics and never combined with post sums.",
+      note: "Your whole-account totals are tracked separately from individual post stats and never combined.",
     },
     globalLimitations,
   };
@@ -812,12 +812,12 @@ export async function getPerformanceIntelligenceData(
   if (activeAccountIds.length === 0) {
     const emptyLimitations = [
       filters.accountId && filters.accountId !== "all"
-        ? "Requested accountId is outside the active workspace scope."
-        : "No active accounts are scoped for performance intelligence.",
+        ? "That Instagram account isn't part of your active workspace."
+        : "No Instagram accounts are active in this view yet.",
     ];
     if (mixedModeFiltered) {
       emptyLimitations.push(
-        "Mixed Real and Demo accounts detected in scope; Demo accounts were excluded to preserve Real/Demo isolation."
+        "Demo accounts were excluded so your real Instagram stats stay separate."
       );
     }
     return buildEmptyResponse(range, [], emptyLimitations);
@@ -1326,11 +1326,11 @@ export async function getPerformanceIntelligenceData(
     let ageLimitationNote: string | null = null;
     if (ageBucket === "unknown") {
       ageLimitationNote =
-        "Post age bucket is unknown (missing publishedAt or capture timestamp), so an age-matched peer comparison is unavailable.";
+        "Post publish date or capture time is missing, so an age-matched comparison is unavailable.";
     } else if (!ageMatchedAvailable) {
-      ageLimitationNote = `Age-matched comparison (${ageBucketLabel}) unavailable: only ${ageMatchedSampleCount} peer post(s) with metrics in this age bucket (requires ≥ 3). Cumulative totals are never divided by days.`;
+      ageLimitationNote = `Age-matched comparison (${ageBucketLabel}) unavailable: only ${ageMatchedSampleCount} similar-age post(s) have stats so far (needs at least 3). Lifetime totals are never divided by days.`;
     } else if (hasAgeSpreadAcrossPeers) {
-      ageLimitationNote = `Full peer pool includes posts of different ages; refer to the ${ageBucketLabel} age-matched subgroup (n = ${ageMatchedSampleCount}) for fairer cumulative comparison.`;
+      ageLimitationNote = `Your comparison group includes posts of different ages; check the ${ageBucketLabel} same-age group (${ageMatchedSampleCount} posts) for a fairer comparison.`;
     }
 
     // Engagement comparisons
@@ -1431,59 +1431,59 @@ export async function getPerformanceIntelligenceData(
     // Assemble honest post-level limitations
     const limitations: string[] = [];
     if (p.hasMissingSnapshot) {
-      limitations.push("No analytics snapshot captured yet for this post.");
+      limitations.push("Stats haven't been fetched for this post yet.");
     }
     if (p.hasPendingMetric) {
       limitations.push(
-        "One or more Insights metrics are pending processing (preserved as null, never 0)."
+        "Instagram didn't provide one or more stats yet (still pending — kept blank rather than 0)."
       );
     }
     if (p.hasRetentionExpiredMetric) {
       limitations.push(
-        "One or more metrics are unavailable because Meta's Insights retention window expired."
+        "Some stats are no longer available because Instagram's history retention window expired."
       );
     }
     if (p.hasPermissionDeniedMetric) {
       limitations.push(
-        "Insights permission (instagram_business_manage_insights) is missing or denied for one or more metrics."
+        "One or more stats couldn't be loaded because an Instagram Insights permission is missing."
       );
     }
     if (p.hasErrorMetric) {
       limitations.push(
-        "Latest Insights sync encountered an error for one or more metrics."
+        "The latest refresh hit an Instagram error for one or more stats."
       );
     }
     if (p.hasLatestFallbackMismatch) {
       limitations.push(
-        "Most recent sync snapshot contained no numeric values; displaying the latest prior numeric snapshot."
+        "The newest refresh returned no numbers, so the most recent saved stats are shown."
       );
     }
     if (!watchTimeSupported || p.effectiveStatusByMetric.avgWatchTimeMs === "unsupported") {
       limitations.push(
-        "Watch time metrics (avgWatchTimeMs / totalWatchTimeMs) are unsupported by Instagram for non-Reel formats."
+        "Watch time isn't provided by Instagram for non-Reel posts."
       );
     }
     if (p.classification.durationSec === null) {
       limitations.push(
-        "Post duration (durationSec) is unavailable, so video completion/retention percentage is omitted."
+        "Video length isn't provided by Instagram, so completion % is hidden."
       );
     }
     if (p.classification.source === "staged_ai") {
       limitations.push(
-        "Classification has an unapproved staged AI suggestion only; treated as unverified and excluded from verified dimensions."
+        "This post only has an unreviewed AI suggestion, so it isn't included in verified topic or style filters yet."
       );
     } else if (p.classification.source === "unverified_ai") {
       limitations.push(
-        "Classification is AI-inferred without manual verification; excluded from verified dimensions."
+        "This post's AI labels haven't been confirmed by you yet, so it isn't included in verified filters."
       );
     } else if (p.classification.source === "unclassified") {
       limitations.push(
-        "Post has no verified classification metadata (no linked MasterContent or manually verified ContentClassification)."
+        "This post hasn't been tagged or linked to a Studio post yet."
       );
     }
     if (p.ageInfo.usedNowFallback && p.ageInfo.publishedAt !== null) {
       limitations.push(
-        "Snapshot capture timestamp is missing; current evaluation time was used as the age reference."
+        "Stats capture time wasn't recorded, so post age is measured up to right now."
       );
     }
     if (ageLimitationNote) {
@@ -1494,7 +1494,7 @@ export async function getPerformanceIntelligenceData(
       reachComparison.confidenceTier === "insufficient"
     ) {
       limitations.push(
-        `Same-format peer sample has fewer than 3 posts with metrics for this account (${p.canonicalFormat}); peer median baseline is unavailable.`
+        `Too few ${CANONICAL_FORMAT_LABELS[p.canonicalFormat].toLowerCase()} posts with stats yet (fewer than 3) to show a typical benchmark.`
       );
     }
 
@@ -1777,7 +1777,7 @@ export async function getPerformanceIntelligenceData(
         Math.min(nonNullViewsCount, nonNullReachCount)
       ),
       disclosure:
-        "Per-post reach is never summed into unique account reach because viewers overlap across posts. Views/reach reflect cumulative snapshot totals at capture time.",
+        "Individual post reach is never added into account reach because the same people can see multiple posts. Views and reach reflect lifetime totals when stats were captured.",
     },
     engagement: {
       postCount: filteredPosts.length,
@@ -1798,7 +1798,7 @@ export async function getPerformanceIntelligenceData(
         erValues.filter((v) => v !== null).length
       ),
       disclosure:
-        "Engagement rates normalize interactions by post reach; posts missing reach or with zero reach preserve null.",
+        "Engagement rates compare interactions against post reach; posts missing reach or with zero reach stay blank rather than shown as 0%.",
     },
     resonance: {
       postCount: filteredPosts.length,
@@ -1819,7 +1819,7 @@ export async function getPerformanceIntelligenceData(
         Math.max(withSaveRateCount, withShareRateCount)
       ),
       disclosure:
-        "Watch time applies only to Reels; completion/retention percentage is omitted whenever durationSec is unavailable.",
+        "Watch time applies only to Reels; completion % is hidden whenever Instagram doesn't provide video length.",
     },
     business: {
       postCount: filteredPosts.length,
@@ -1837,42 +1837,42 @@ export async function getPerformanceIntelligenceData(
         "intent"
       ),
       disclosure:
-        "Business outcomes count only Leads with explicit Lead.contentId attribution, kept strictly separate from comment counts, likes, and engagement rates.",
+        "Enquiries count only real followers who came from comments on this post, kept strictly separate from general comment counts, likes, and engagement rates.",
     },
   };
 
   // Step 6: Build transparent global limitations & separation disclosure.
   const globalLimitations: string[] = [
     SAMPLE_CONFIDENCE_DISCLOSURE,
-    "Account-level Insights snapshots (daily and period unique reach) remain separated from media-level metrics and are never summed or merged with post totals.",
-    "Cumulative post Views and Reach are never divided by post age into daily rates; use age-matched peer subgroups when n >= 3.",
-    "Verified dimensions (pillar, editorial format, language) include only MasterContent-linked posts and manually verified ContentClassification rows; unapproved AI suggestions are excluded.",
-    "Performance patterns across dimensions are descriptive correlations and do not establish causal proof.",
+    "Your whole-account totals (daily and multi-day account reach) are tracked separately from individual post stats and never combined.",
+    "Lifetime post views and reach are never divided by post age into daily averages; compare same-age posts when at least 3 are available.",
+    "Verified filters (topic, style, language) include only posts linked to Studio or confirmed by you; unreviewed AI suggestions are excluded.",
+    "Trends show what showed up together — they don't prove cause and effect.",
   ];
 
   if (mixedModeFiltered) {
     globalLimitations.push(
-      "Mixed Real and Demo accounts detected in scope; Demo accounts were excluded to preserve Real/Demo isolation."
+      "Demo accounts were excluded so your real Instagram stats stay separate."
     );
   }
   if (activeAccountIds.length > 1) {
     globalLimitations.push(
-      "Multiple accounts are displayed in one view, but every peer baseline remains strictly partitioned per (accountId, canonicalFormat)."
+      "Multiple accounts are shown together, while each benchmark compares only posts from the same account and post style."
     );
   }
   if (filteredPosts.length === 0) {
     globalLimitations.push(
-      "No posts match the current workspace/filter selection."
+      "No posts match the current account or filter selection."
     );
   }
   if (unverifiedCount > 0) {
     globalLimitations.push(
-      `${unverifiedCount} post(s) in view lack verified editorial classification (${stagedAiCount} staged AI, ${unverifiedAiCount} unverified AI, ${unclassifiedCount} unclassified) and are excluded from verified filter dimensions.`
+      `${unverifiedCount} post(s) in view aren't verified yet (${stagedAiCount} waiting for review, ${unverifiedAiCount} unconfirmed AI, ${unclassifiedCount} untagged) and are excluded from verified filters.`
     );
   }
   if (filteredPosts.some((p) => p.snapshotStatus === null)) {
     globalLimitations.push(
-      "Some posts have no captured analytics snapshot yet; missing metrics are preserved as null."
+      "Some posts haven't had stats fetched yet; missing numbers are kept blank."
     );
   }
   if (
@@ -1883,7 +1883,7 @@ export async function getPerformanceIntelligenceData(
     )
   ) {
     globalLimitations.push(
-      "Some metrics are marked null_pending by Instagram Insights and are preserved as null."
+      "Instagram didn't provide some stats yet (still pending — kept blank rather than 0)."
     );
   }
   if (
@@ -1892,7 +1892,7 @@ export async function getPerformanceIntelligenceData(
     )
   ) {
     globalLimitations.push(
-      "Some historical metrics are unavailable because Meta's Insights retention window expired."
+      "Some older stats are no longer available because Instagram's history retention window expired."
     );
   }
   if (
@@ -1903,7 +1903,7 @@ export async function getPerformanceIntelligenceData(
     )
   ) {
     globalLimitations.push(
-      "Some metrics could not be synced due to missing Insights permissions."
+      "Some stats couldn't be synced because an Instagram Insights permission is missing."
     );
   }
   if (
@@ -1913,7 +1913,7 @@ export async function getPerformanceIntelligenceData(
     )
   ) {
     globalLimitations.push(
-      "Some Reels do not have durationSec populated; completion/retention percentage is omitted."
+      "Video length isn't provided by Instagram for some Reels, so completion % is hidden."
     );
   }
 
@@ -1929,7 +1929,7 @@ export async function getPerformanceIntelligenceData(
       accountDailySnapshotCount,
       accountPeriodSnapshotCount,
       combinedWithMediaMetrics: false,
-      note: "Account-level snapshots were counted only for separation verification and never combined with media-level sums.",
+      note: "Your whole-account totals are tracked separately from individual post stats and never combined.",
     },
     globalLimitations,
   };

@@ -442,6 +442,8 @@ test("AI classification excludes MasterContent and unverified pillars, keeps Nee
     assert.ok(effective);
     assert.equal(effective!.isComplete, false);
     assert.deepEqual(effective!.missingFields, ["editorialFormat", "language"]);
+    assert.equal(effective!.isCoreComplete, true);
+    assert.deepEqual(effective!.missingCoreFields, []);
     assert.ok(draft.id);
   } finally {
     await db.contentClassification.deleteMany({ where: { accountId: fixture.account.id } });
@@ -449,6 +451,109 @@ test("AI classification excludes MasterContent and unverified pillars, keeps Nee
     await db.content.deleteMany({
       where: { accountId: fixture.account.id, id: { not: fixture.content.id } },
     });
+    await fixture.cleanup();
+  }
+});
+
+test("confirm_ai verifies AI suggestions, defaults hookTextOrigin to caption_excerpt, clears staged JSON, protects manual rows, and keeps isCoreComplete honest", async () => {
+  const fixture = await createFixture();
+  try {
+    await db.content.update({
+      where: { id: fixture.content.id },
+      data: {
+        mediaProductType: "REELS",
+        caption: 'Stop losing clinic leads on WhatsApp.\n\nComment "BOT" for the setup.',
+      },
+    });
+
+    // 1. Stage an AI suggestion with nullable editorialFormat & language
+    const staged = await generateContentClassificationSuggestion(
+      [fixture.account.id],
+      fixture.content.id,
+      {
+        provider: {
+          modelProvider: "google",
+          modelName: "gemini-test",
+          suggestContentClassification: async () => ({
+            pillar: "WhatsApp AI Agents",
+            editorialFormat: null,
+            language: null,
+            tone: "practical_direct",
+            hookText: "Stop losing clinic leads on WhatsApp.",
+            hookPattern: "problem_callout",
+            ctaText: 'Comment "BOT" for the setup.',
+            ctaType: "keyword_comment",
+            confidence: 0.79,
+            evidenceNote: "Caption only; Reel format and spoken language need creator review.",
+          }),
+        },
+        now: new Date("2026-12-18T14:00:00Z"),
+      }
+    );
+    assert.equal(staged.ok, true);
+
+    // 2. Confirm AI suggestion (without optional format/language)
+    const confirmed = await saveContentClassification([fixture.account.id], {
+      contentId: fixture.content.id,
+      pillar: "WhatsApp AI Agents",
+      editorialFormat: null,
+      language: null,
+      tone: "practical_direct",
+      hookText: "Stop losing clinic leads on WhatsApp.",
+      hookPattern: "problem_callout",
+      ctaText: 'Comment "BOT" for the setup.',
+      ctaType: "keyword_comment",
+      mode: "confirm_ai",
+    });
+    assert.equal(confirmed.ok, true);
+    if (confirmed.ok) {
+      assert.equal(confirmed.classificationSource, "ai_inferred");
+      assert.equal(confirmed.manuallyVerified, true);
+    }
+
+    const clsAfterConfirm = await db.contentClassification.findUniqueOrThrow({
+      where: { contentId: fixture.content.id },
+    });
+    assert.equal(clsAfterConfirm.classificationSource, "ai_inferred");
+    assert.equal(clsAfterConfirm.manuallyVerified, true);
+    assert.equal(clsAfterConfirm.hookTextOrigin, "caption_excerpt");
+    assert.equal(clsAfterConfirm.aiSuggestionJson, null);
+    assert.equal(clsAfterConfirm.aiConfidence, 0.79);
+    assert.equal(clsAfterConfirm.editorialFormat, null);
+    assert.equal(clsAfterConfirm.language, null);
+
+    const effective = await getEffectiveMetadataForContent(
+      [fixture.account.id],
+      fixture.content.id
+    );
+    assert.ok(effective);
+    assert.equal(effective!.manuallyVerified, true);
+    assert.equal(effective!.isCoreComplete, true);
+    assert.deepEqual(effective!.missingCoreFields, []);
+    assert.equal(effective!.isComplete, false);
+    assert.deepEqual(effective!.missingFields, ["editorialFormat", "language"]);
+
+    // 3. Once confirmed (manuallyVerified: true), silent confirm_ai without overwriteManual is blocked
+    const blockedOverwrite = await saveContentClassification([fixture.account.id], {
+      contentId: fixture.content.id,
+      pillar: "Different Topic",
+      hookPattern: "question",
+      ctaType: "none",
+      mode: "confirm_ai",
+      overwriteManual: false,
+    });
+    assert.equal(blockedOverwrite.ok, false);
+    if (!blockedOverwrite.ok) {
+      assert.equal(blockedOverwrite.code, "conflict");
+    }
+
+    // Confirm nothing was overwritten
+    const clsAfterBlocked = await db.contentClassification.findUniqueOrThrow({
+      where: { contentId: fixture.content.id },
+    });
+    assert.equal(clsAfterBlocked.pillar, "WhatsApp AI Agents");
+  } finally {
+    await db.contentClassification.deleteMany({ where: { accountId: fixture.account.id } });
     await fixture.cleanup();
   }
 });

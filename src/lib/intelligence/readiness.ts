@@ -74,6 +74,8 @@ export interface AccountReadinessSummary {
   unsupportedMetricSlotsCount: number;
   classificationCompleteCount: number;
   classificationIncompleteCount: number;
+  coreCompleteCount: number;
+  coreIncompleteCount: number;
   classificationUnclassifiedCount: number;
   aiPendingReviewCount: number;
   masterLinkedCount: number;
@@ -111,6 +113,8 @@ export async function getPhase7ReadinessData(
         unsupportedMetricSlotsCount: 0,
         classificationCompleteCount: 0,
         classificationIncompleteCount: 0,
+        coreCompleteCount: 0,
+        coreIncompleteCount: 0,
         classificationUnclassifiedCount: 0,
         aiPendingReviewCount: 0,
         masterLinkedCount: 0,
@@ -159,6 +163,8 @@ export async function getPhase7ReadinessData(
   let unsupportedMetricSlotsCount = 0;
   let classificationCompleteCount = 0;
   let classificationIncompleteCount = 0;
+  let coreCompleteCount = 0;
+  let coreIncompleteCount = 0;
   let classificationUnclassifiedCount = 0;
   let aiPendingReviewCount = 0;
   let masterLinkedCount = 0;
@@ -246,12 +252,20 @@ export async function getPhase7ReadinessData(
     } else {
       classificationIncompleteCount += 1;
     }
+    if (effective.isCoreComplete) {
+      coreCompleteCount += 1;
+    } else {
+      coreIncompleteCount += 1;
+    }
 
     if (effective.effectiveSource === "unclassified") {
       classificationUnclassifiedCount += 1;
     } else if (effective.effectiveSource === "master_synced") {
       masterLinkedCount += 1;
-    } else if (effective.effectiveSource === "manual") {
+    } else if (
+      effective.effectiveSource === "manual" ||
+      (effective.effectiveSource === "ai_inferred" && effective.manuallyVerified)
+    ) {
       manuallyVerifiedCount += 1;
     } else if (effective.effectiveSource === "ai_inferred") {
       if (
@@ -264,7 +278,7 @@ export async function getPhase7ReadinessData(
       }
     }
 
-    if (stagedAiSuggestion && !cls?.manuallyVerified) {
+    if (stagedAiSuggestion && !effective.manuallyVerified) {
       aiPendingReviewCount += 1;
     }
 
@@ -349,6 +363,8 @@ export async function getPhase7ReadinessData(
       unsupportedMetricSlotsCount,
       classificationCompleteCount,
       classificationIncompleteCount,
+      coreCompleteCount,
+      coreIncompleteCount,
       classificationUnclassifiedCount,
       aiPendingReviewCount,
       masterLinkedCount,

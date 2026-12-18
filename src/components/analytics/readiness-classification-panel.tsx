@@ -14,7 +14,7 @@ import {
   Tag,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -109,11 +109,12 @@ export function ReadinessClassificationPanel({
   const [filterMode, setFilterMode] = useState<ReadinessFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
+  const [showSyncDetails, setShowSyncDetails] = useState(false);
 
   const filteredPosts = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return readiness.posts.filter((post) => {
-      if (filterMode === "incomplete" && post.effective.isComplete) return false;
+      if (filterMode === "incomplete" && post.effective.isCoreComplete) return false;
       if (
         filterMode === "ai_pending" &&
         !(post.stagedAiSuggestion && !post.effective.manuallyVerified)
@@ -122,7 +123,11 @@ export function ReadinessClassificationPanel({
       }
       if (
         filterMode === "verified" &&
-        post.effective.effectiveSource !== "manual"
+        !(
+          post.effective.effectiveSource === "manual" ||
+          (post.effective.effectiveSource === "ai_inferred" &&
+            post.effective.manuallyVerified)
+        )
       ) {
         return false;
       }
@@ -166,7 +171,9 @@ export function ReadinessClassificationPanel({
       setBackfillOutcome({
         status: "error",
         message:
-          err instanceof Error ? err.message : "Failed to run Insights backfill.",
+          err instanceof Error
+            ? err.message
+            : "Failed to fetch missing post insights.",
       });
     } finally {
       setRunningBackfill(false);
@@ -177,29 +184,29 @@ export function ReadinessClassificationPanel({
 
   return (
     <div className="flex flex-col gap-6">
-      {/* Insights Readiness & Controlled Backfill */}
+      {/* Post Insights Sync & Setup */}
       <Card>
         <CardHeader className="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
           <div className="flex flex-col gap-1">
-            <CardTitle>Instagram Insights &amp; Data Readiness (Phase 7A)</CardTitle>
+            <CardTitle>Post Insights Sync &amp; Setup</CardTitle>
             <CardDescription>
-              Honest post-by-post metric coverage before pattern discovery. Posts
-              count as evaluated even when Meta marks format-specific metrics
-              (such as Reels watch time or profile visits) unsupported.
+              Fetch missing stats post-by-post before checking what&apos;s working.
+              Posts still count even when Instagram doesn&apos;t return a specific
+              metric like Reel watch time.
             </CardDescription>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
             <Select value={batchLimit} onValueChange={(v) => v && setBatchLimit(v)}>
-              <SelectTrigger className="w-32" size="sm" aria-label="Backfill batch size">
+              <SelectTrigger className="w-36" size="sm" aria-label="Posts per sync batch">
                 <SelectValue>
-                  {(v: string | null) => `Batch max ${v ?? "5"}`}
+                  {(v: string | null) => `Up to ${v ?? "5"} posts`}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="3">Batch max 3</SelectItem>
-                <SelectItem value="5">Batch max 5</SelectItem>
-                <SelectItem value="10">Batch max 10</SelectItem>
+                <SelectItem value="3">Up to 3 posts</SelectItem>
+                <SelectItem value="5">Up to 5 posts</SelectItem>
+                <SelectItem value="10">Up to 10 posts</SelectItem>
               </SelectContent>
             </Select>
 
@@ -210,7 +217,7 @@ export function ReadinessClassificationPanel({
                 onChange={(e) => setOnlyUnsynced(e.target.checked)}
                 className="accent-foreground"
               />
-              <span>Unrefreshed first only</span>
+              <span>New / unrefreshed posts first</span>
             </label>
 
             <Button
@@ -230,7 +237,7 @@ export function ReadinessClassificationPanel({
               ) : (
                 <RefreshCw />
               )}
-              Run Controlled Backfill
+              Fetch Missing Post Insights
             </Button>
           </div>
         </CardHeader>
@@ -238,9 +245,8 @@ export function ReadinessClassificationPanel({
         <CardContent className="flex flex-col gap-4">
           {isDemoWorkspace && (
             <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-              Demo Dataset active: live Meta Insights backfill is disabled, while
-              historical classification remains testable on Demo posts without
-              touching Real account data.
+              Demo Dataset active: live Instagram sync is paused here, while you can
+              still organize demo posts without touching your real account data.
             </div>
           )}
 
@@ -265,77 +271,118 @@ export function ReadinessClassificationPanel({
               <span>
                 {backfillOutcome.message ??
                   (backfillOutcome.status === "success"
-                    ? `Backfill finished (${backfillOutcome.mediaProcessed ?? 0} processed, ${backfillOutcome.snapshotsCreated ?? 0} created, ${backfillOutcome.mediaFailed ?? 0} failed).`
-                    : "Backfill status updated.")}
+                    ? `Sync finished (${backfillOutcome.mediaProcessed ?? 0} checked, ${backfillOutcome.snapshotsCreated ?? 0} updated, ${backfillOutcome.mediaFailed ?? 0} failed).`
+                    : "Sync status updated.")}
               </span>
             </div>
           )}
 
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          {/* Clean 3-stat creator summary bar */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <ReadinessStatBox
-              label="Total Synced Posts"
-              value={String(summary.totalSyncedPosts)}
-              hint={`${summary.evaluatedTotalCount} evaluated`}
+              label="Posts Synced"
+              value={`${summary.evaluatedTotalCount}/${summary.totalSyncedPosts}`}
+              hint={`${summary.notYetRefreshedCount} not synced yet · ${summary.evaluatedOkCount} complete`}
             />
             <ReadinessStatBox
-              label="Refreshed (Complete)"
-              value={String(summary.evaluatedOkCount)}
-              hint="All requested metrics ok"
+              label="Ready for Pattern Learning"
+              value={`${summary.coreCompleteCount}/${summary.totalSyncedPosts}`}
+              hint={`${summary.coreIncompleteCount} need topic, opening, or action`}
             />
             <ReadinessStatBox
-              label="Partial Metrics"
-              value={String(summary.evaluatedPartialCount)}
-              hint="Evaluated with unsupported/pending slots"
-            />
-            <ReadinessStatBox
-              label="Not Yet Refreshed"
-              value={String(summary.notYetRefreshedCount)}
-              hint="Zero Insights snapshots"
-            />
-            <ReadinessStatBox
-              label="Classification Coverage"
-              value={`${summary.classificationCompleteCount}/${summary.totalSyncedPosts}`}
-              hint={`${summary.classificationIncompleteCount} incomplete · ${summary.masterLinkedCount} Studio-linked`}
-            />
-            <ReadinessStatBox
-              label="Unsupported Metric Slots"
-              value={String(summary.unsupportedMetricSlotsCount)}
-              hint={`Across ${summary.postsWithUnsupportedMetricsCount} evaluated post(s)`}
-            />
-            <ReadinessStatBox
-              label="Pending (< 48h)"
-              value={String(summary.pendingProcessingCount)}
-              hint="Meta processing"
-            />
-            <ReadinessStatBox
-              label="Retention Expired"
-              value={String(summary.retentionExpiredCount)}
-              hint="Meta retention window exceeded"
-            />
-            <ReadinessStatBox
-              label="API / Permission Errors"
-              value={String(summary.errorOrPermissionCount)}
-              hint="Needs retry or scope"
-            />
-            <ReadinessStatBox
-              label="AI Suggestions Pending"
+              label="AI Suggestions to Review"
               value={String(summary.aiPendingReviewCount)}
-              hint={`${summary.manuallyVerifiedCount} verified manual`}
+              hint={`${summary.manuallyVerifiedCount} confirmed · ${summary.masterLinkedCount} from Studio`}
             />
+          </div>
+
+          {/* Collapsible 10-box diagnostic telemetry grid */}
+          <div className="rounded-lg border bg-muted/10">
+            <button
+              type="button"
+              aria-expanded={showSyncDetails}
+              onClick={() => setShowSyncDetails((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>Sync &amp; metric details</span>
+              {showSyncDetails ? (
+                <ChevronUp className="size-3.5" />
+              ) : (
+                <ChevronDown className="size-3.5" />
+              )}
+            </button>
+
+            {showSyncDetails && (
+              <div className="border-t p-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+                <ReadinessStatBox
+                  label="Total Synced Posts"
+                  value={String(summary.totalSyncedPosts)}
+                  hint={`${summary.evaluatedTotalCount} evaluated`}
+                />
+                <ReadinessStatBox
+                  label="Refreshed (Complete)"
+                  value={String(summary.evaluatedOkCount)}
+                  hint="All requested metrics ok"
+                />
+                <ReadinessStatBox
+                  label="Partial Metrics"
+                  value={String(summary.evaluatedPartialCount)}
+                  hint="Evaluated with unsupported/pending slots"
+                />
+                <ReadinessStatBox
+                  label="Not Yet Refreshed"
+                  value={String(summary.notYetRefreshedCount)}
+                  hint="Zero Insights snapshots"
+                />
+                <ReadinessStatBox
+                  label="Full 5-Field Coverage"
+                  value={`${summary.classificationCompleteCount}/${summary.totalSyncedPosts}`}
+                  hint={`${summary.classificationIncompleteCount} missing optional fields · ${summary.masterLinkedCount} Studio-linked`}
+                />
+                <ReadinessStatBox
+                  label="Unsupported Metric Slots"
+                  value={String(summary.unsupportedMetricSlotsCount)}
+                  hint={`Across ${summary.postsWithUnsupportedMetricsCount} evaluated post(s)`}
+                />
+                <ReadinessStatBox
+                  label="Pending (< 48h)"
+                  value={String(summary.pendingProcessingCount)}
+                  hint="Meta processing"
+                />
+                <ReadinessStatBox
+                  label="Retention Expired"
+                  value={String(summary.retentionExpiredCount)}
+                  hint="Meta retention window exceeded"
+                />
+                <ReadinessStatBox
+                  label="API / Permission Errors"
+                  value={String(summary.errorOrPermissionCount)}
+                  hint="Needs retry or scope"
+                />
+                <ReadinessStatBox
+                  label="AI Suggestions Pending"
+                  value={String(summary.aiPendingReviewCount)}
+                  hint={`${summary.manuallyVerifiedCount} confirmed manually`}
+                />
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>
 
-      {/* Historical Content Classification Explorer */}
+      {/* Organize Past Posts */}
       <Card>
         <CardHeader className="gap-3">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <CardTitle>Historical Content Classification</CardTitle>
+              <CardTitle>Organize Past Posts</CardTitle>
               <CardDescription>
-                Categorize standalone historical posts (Pillar, Editorial Format,
-                Language, Hook Pattern, CTA) without creating stub Studio drafts.
-                Linked Studio drafts retain higher priority.
+                Tag past posts so analytics can spot what works. You only need{" "}
+                <strong className="font-medium text-foreground">Main Topic</strong>,{" "}
+                <strong className="font-medium text-foreground">Opening Style</strong>, and{" "}
+                <strong className="font-medium text-foreground">Viewer Action</strong> —{" "}
+                Video Style and Spoken Language are optional when not verified. Linked
+                Studio drafts always take priority.
               </CardDescription>
             </div>
             <Badge variant="outline" className="font-mono text-xs w-fit">
@@ -347,11 +394,14 @@ export function ReadinessClassificationPanel({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ["all", `All (${summary.totalSyncedPosts})`],
-                  ["incomplete", `Incomplete (${summary.classificationIncompleteCount})`],
+                  [
+                    "incomplete",
+                    `Needs Topic / Opening / Action (${summary.coreIncompleteCount})`,
+                  ],
                   ["ai_pending", `AI Review (${summary.aiPendingReviewCount})`],
-                  ["verified", `Manual (${summary.manuallyVerifiedCount})`],
-                  ["master_linked", `Studio-Linked (${summary.masterLinkedCount})`],
+                  ["verified", `Verified (${summary.manuallyVerifiedCount})`],
+                  ["master_linked", `Studio Draft (${summary.masterLinkedCount})`],
+                  ["all", `All (${summary.totalSyncedPosts})`],
                 ] as const
               ).map(([key, label]) => (
                 <Button
@@ -369,8 +419,8 @@ export function ReadinessClassificationPanel({
             <Input
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search caption, pillar, or hook…"
-              aria-label="Search historical posts"
+              placeholder="Search caption, topic, or opening line…"
+              aria-label="Search past posts"
               className="w-full sm:w-64 h-8 text-xs"
             />
           </div>
@@ -379,7 +429,7 @@ export function ReadinessClassificationPanel({
         <CardContent className="flex flex-col gap-3">
           {filteredPosts.length === 0 ? (
             <div className="rounded-lg border border-dashed p-6 text-center text-sm text-muted-foreground">
-              No historical posts match this filter.
+              No past posts match this filter.
             </div>
           ) : (
             filteredPosts.map((post) => (
@@ -473,6 +523,7 @@ function HistoricalPostClassificationCard({
     useState<StagedClassificationSuggestion | null>(post.stagedAiSuggestion);
   const [suggesting, setSuggesting] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [showMoreDetails, setShowMoreDetails] = useState(false);
   const [feedback, setFeedback] = useState<{
     kind: "ok" | "error";
     text: string;
@@ -494,8 +545,8 @@ function HistoricalPostClassificationCard({
       setFeedback({
         kind: "ok",
         text: res.preservedExistingManual
-          ? "Caption-derived AI suggestion staged for review (your verified manual metadata was preserved)."
-          : "Caption-derived AI suggestion staged below — review carefully before accepting.",
+          ? "Suggestion staged from your caption (your existing confirmed tags were kept)."
+          : "Suggestion staged from your caption — review and confirm below.",
       });
       onSaved();
     } catch (err) {
@@ -523,16 +574,16 @@ function HistoricalPostClassificationCard({
     if (s.ctaText) setCtaText(s.ctaText);
     setFeedback({
       kind: "ok",
-      text: "AI suggestion copied into form fields for editing — verify any Needs Review fields before saving.",
+      text: "Suggestion copied into the form — review any unchecked fields before saving.",
     });
   }
 
-  async function handleSave(mode: "manual_save" | "accept_ai") {
+  async function handleSave(mode: "manual_save" | "confirm_ai") {
     setSaving(true);
     setFeedback(null);
     const s = stagedSuggestion;
     const payload =
-      mode === "accept_ai" && s
+      mode === "confirm_ai" && s
         ? {
             contentId: post.id,
             accountId: post.accountId,
@@ -546,7 +597,7 @@ function HistoricalPostClassificationCard({
             ctaType: s.ctaType,
             ctaText: s.ctaText,
             notes: notes.trim() || null,
-            mode: "accept_ai" as const,
+            mode: "confirm_ai" as const,
             overwriteManual,
           }
         : {
@@ -579,20 +630,32 @@ function HistoricalPostClassificationCard({
         setFeedback({ kind: "error", text: res.error });
         return;
       }
+      if (mode === "confirm_ai" && s) {
+        setPillar(s.pillar ?? "");
+        setEditorialFormat(s.editorialFormat ?? NONE_SENTINEL);
+        setLanguage(s.language ?? NONE_SENTINEL);
+        setTone(s.tone);
+        setHookPattern(s.hookPattern);
+        setHookText(s.hookText ?? "");
+        setHookTextOrigin("caption_excerpt");
+        setCtaType(s.ctaType);
+        setCtaText(s.ctaText ?? "");
+      }
+      setOverwriteManual(false);
       setStagedSuggestion(null);
       setFeedback({
         kind: "ok",
         text:
-          mode === "accept_ai"
-            ? "Accepted AI-inferred classification (caption-derived hook marked unverified)."
-            : "Saved manually verified classification.",
+          mode === "confirm_ai"
+            ? "Confirmed suggestion — Main Topic, Opening Style, and Viewer Action are now verified."
+            : "Saved your confirmed tags.",
       });
       onSaved();
     } catch (err) {
       setFeedback({
         kind: "error",
         text:
-          err instanceof Error ? err.message : "Failed to save classification.",
+          err instanceof Error ? err.message : "Failed to save post tags.",
       });
     } finally {
       setSaving(false);
@@ -612,13 +675,14 @@ function HistoricalPostClassificationCard({
             </span>
             <SnapshotStatusBadge status={post.snapshotStatus} />
             {post.effective.effectiveSource === "master_synced" ? (
-              <Badge variant="secondary">Studio-Linked Priority</Badge>
-            ) : post.effective.effectiveSource === "manual" ? (
+              <Badge variant="secondary">From Studio Draft</Badge>
+            ) : post.effective.effectiveSource === "manual" ||
+              post.effective.manuallyVerified ? (
               <Badge
                 variant="outline"
                 className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
               >
-                Verified Manual
+                Confirmed
               </Badge>
             ) : post.effective.effectiveSource === "ai_inferred" &&
               (post.classification?.pillar || post.classification?.hookPattern) ? (
@@ -626,14 +690,14 @@ function HistoricalPostClassificationCard({
                 variant="outline"
                 className="border-indigo-300 bg-indigo-50/70 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200"
               >
-                AI Inferred
+                AI Suggestion (Unconfirmed)
                 {post.effective.aiConfidence !== null
                   ? ` (${Math.round(post.effective.aiConfidence * 100)}%)`
                   : ""}
               </Badge>
             ) : (
               <Badge variant="outline" className="text-muted-foreground">
-                Unclassified
+                Needs Organizing
               </Badge>
             )}
             {post.stagedAiSuggestion && !post.effective.manuallyVerified && (
@@ -641,7 +705,7 @@ function HistoricalPostClassificationCard({
                 variant="outline"
                 className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
               >
-                AI Draft Ready for Review
+                AI Suggestion Ready
               </Badge>
             )}
           </div>
@@ -652,20 +716,20 @@ function HistoricalPostClassificationCard({
 
           <div className="flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
             <span>
-              Pillar:{" "}
+              Main Topic:{" "}
               <strong className="text-foreground">
-                {post.effective.pillar ?? "Unassigned"}
+                {post.effective.pillar ?? "Not set"}
               </strong>
             </span>
             <span>·</span>
             <span>
-              Format:{" "}
+              Video Style:{" "}
               <strong className="text-foreground">
                 {post.effective.editorialFormat
                   ? EDITORIAL_FORMAT_LABELS[
                       post.effective.editorialFormat as EditorialFormat
                     ] ?? post.effective.editorialFormat
-                  : "Unassigned"}
+                  : "Optional"}
               </strong>
             </span>
             <span>·</span>
@@ -677,25 +741,26 @@ function HistoricalPostClassificationCard({
             </span>
             <span>·</span>
             <span>
-              Duration:{" "}
+              Length:{" "}
               <strong className="font-mono text-foreground">
-                {post.durationSec !== null ? `${post.durationSec}s` : "Not in IG API"}
+                {post.durationSec !== null ? `${post.durationSec}s` : "Not shared by IG"}
               </strong>
             </span>
             {post.unsupportedMetricKeys.length > 0 && (
               <>
                 <span>·</span>
-                <span>Unsupported: {post.unsupportedMetricKeys.join(", ")}</span>
+                <span>Not supported by IG: {post.unsupportedMetricKeys.join(", ")}</span>
               </>
             )}
           </div>
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-          <Link href={`/analytics/${post.id}`}>
-            <Button type="button" size="xs" variant="ghost">
-              Metrics
-            </Button>
+          <Link
+            href={`/analytics/${post.id}`}
+            className={buttonVariants({ size: "xs", variant: "ghost" })}
+          >
+            Post Stats
           </Link>
           <Button
             type="button"
@@ -704,7 +769,7 @@ function HistoricalPostClassificationCard({
             onClick={onToggleExpand}
           >
             <Tag className="size-3" />
-            {expanded ? "Hide" : "Classify / Review"}
+            {expanded ? "Hide" : "Organize / Review"}
             {expanded ? <ChevronUp className="size-3" /> : <ChevronDown className="size-3" />}
           </Button>
         </div>
@@ -714,24 +779,23 @@ function HistoricalPostClassificationCard({
         <div className="border-t pt-3 flex flex-col gap-3">
           {post.masterContent && (
             <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              Linked to Studio project{" "}
+              Linked to Studio draft{" "}
               <Link
                 href={`/studio/${post.masterContent.id}`}
                 className="font-medium text-foreground underline underline-offset-4"
               >
                 {post.masterContent.title}
               </Link>
-              . Studio editorial metadata takes higher priority automatically;
-              saving tags here fills missing hook/CTA categories without altering
-              your Studio draft.
+              . Studio draft details take priority automatically; saving tags here
+              adds opening &amp; action details without changing your Studio draft.
             </div>
           )}
 
           <div className="rounded-lg border border-dashed px-3 py-2 text-xs text-muted-foreground flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <span>
-              Instagram sync provides captions only (no video transcript). AI
-              suggestions are caption-derived and never overwrite manually verified
-              fields automatically.
+              Instagram sync provides your caption only (no spoken audio). AI
+              suggestions read the caption and never overwrite anything you have
+              confirmed.
             </span>
             <Button
               type="button"
@@ -763,7 +827,7 @@ function HistoricalPostClassificationCard({
             <div className="rounded-lg border border-indigo-300/80 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20 p-3 flex flex-col gap-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-medium text-foreground flex flex-wrap items-center gap-2">
-                  <span>Staged AI Suggestion (Caption-Derived)</span>
+                  <span>AI Suggestion (From Caption)</span>
                   <Badge variant="outline" className="font-mono">
                     {Math.round(stagedSuggestion.confidence * 100)}% confidence
                   </Badge>
@@ -789,34 +853,34 @@ function HistoricalPostClassificationCard({
                       (Boolean(post.classification?.manuallyVerified) &&
                         !overwriteManual)
                     }
-                    onClick={() => void handleSave("accept_ai")}
+                    onClick={() => void handleSave("confirm_ai")}
                   >
-                    Accept AI Suggestion
+                    Confirm Suggestion
                   </Button>
                 </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
                 <div>
-                  <span className="text-muted-foreground">Pillar: </span>
+                  <span className="text-muted-foreground">Main Topic: </span>
                   <strong className="text-foreground">
                     {stagedSuggestion.pillar ?? "Needs Review"}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Format: </span>
+                  <span className="text-muted-foreground">Video Style: </span>
                   <strong className="text-foreground">
                     {stagedSuggestion.editorialFormat
                       ? EDITORIAL_FORMAT_LABELS[stagedSuggestion.editorialFormat]
-                      : "Needs Review (unverified)"}
+                      : "Not checked yet"}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Language: </span>
+                  <span className="text-muted-foreground">Spoken Language: </span>
                   <strong className="text-foreground">
                     {stagedSuggestion.language
                       ? STUDIO_LANGUAGE_LABELS[stagedSuggestion.language]
-                      : "Needs Review (spoken audio)"}
+                      : "Not checked yet"}
                   </strong>
                 </div>
                 <div>
@@ -826,13 +890,13 @@ function HistoricalPostClassificationCard({
                   </strong>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">Hook Pattern: </span>
+                  <span className="text-muted-foreground">Opening Style: </span>
                   <strong className="text-foreground">
                     {HOOK_PATTERN_LABELS[stagedSuggestion.hookPattern]}
                   </strong>
                 </div>
                 <div>
-                  <span className="text-muted-foreground">CTA Type: </span>
+                  <span className="text-muted-foreground">Viewer Action: </span>
                   <strong className="text-foreground">
                     {CTA_TYPE_LABELS[stagedSuggestion.ctaType]}
                   </strong>
@@ -841,18 +905,18 @@ function HistoricalPostClassificationCard({
 
               {stagedSuggestion.hookText && (
                 <div>
-                  <span className="text-muted-foreground">Caption Hook Excerpt: </span>
+                  <span className="text-muted-foreground">Opening Line (from caption): </span>
                   <span className="italic">&ldquo;{stagedSuggestion.hookText}&rdquo;</span>
                 </div>
               )}
               {stagedSuggestion.ctaText && (
                 <div>
-                  <span className="text-muted-foreground">Caption CTA: </span>
+                  <span className="text-muted-foreground">Action Prompt: </span>
                   <span>&ldquo;{stagedSuggestion.ctaText}&rdquo;</span>
                 </div>
               )}
               <div className="text-[11px] text-muted-foreground">
-                Note: {stagedSuggestion.evidenceNote}
+                Evidence Note: {stagedSuggestion.evidenceNote}
               </div>
 
               {post.classification?.manuallyVerified && (
@@ -864,19 +928,18 @@ function HistoricalPostClassificationCard({
                     className="accent-foreground"
                   />
                   <span>
-                    Allow overwriting my existing manually verified metadata when
-                    clicking Accept AI Suggestion
+                    Replace my existing confirmed tags when clicking Confirm Suggestion
                   </span>
                 </label>
               )}
             </div>
           )}
 
-          {/* Editable Form */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+          {/* Tier 1: Primary fields (always visible) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
             <div className="flex flex-col gap-1">
               <label className="font-medium text-muted-foreground">
-                Content Pillar
+                Main Topic
               </label>
               <Input
                 value={pillar}
@@ -902,81 +965,7 @@ function HistoricalPostClassificationCard({
 
             <div className="flex flex-col gap-1">
               <label className="font-medium text-muted-foreground">
-                Editorial Format
-              </label>
-              <Select
-                value={editorialFormat}
-                onValueChange={(v) => v && setEditorialFormat(v)}
-              >
-                <SelectTrigger className="w-full" size="sm">
-                  <SelectValue>
-                    {(v: string | null) =>
-                      !v || v === NONE_SENTINEL
-                        ? "Select format"
-                        : EDITORIAL_FORMAT_LABELS[v as EditorialFormat] ?? v
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE_SENTINEL}>Unassigned</SelectItem>
-                  {EDITORIAL_FORMATS.map((fmt) => (
-                    <SelectItem key={fmt} value={fmt}>
-                      {EDITORIAL_FORMAT_LABELS[fmt]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">Language</label>
-              <Select value={language} onValueChange={(v) => v && setLanguage(v)}>
-                <SelectTrigger className="w-full" size="sm">
-                  <SelectValue>
-                    {(v: string | null) =>
-                      !v || v === NONE_SENTINEL
-                        ? "Select language"
-                        : STUDIO_LANGUAGE_LABELS[v as StudioLanguage] ?? v
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE_SENTINEL}>Unassigned</SelectItem>
-                  {STUDIO_LANGUAGES.map((lang) => (
-                    <SelectItem key={lang} value={lang}>
-                      {STUDIO_LANGUAGE_LABELS[lang]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">Tone</label>
-              <Select value={tone} onValueChange={(v) => v && setTone(v)}>
-                <SelectTrigger className="w-full" size="sm">
-                  <SelectValue>
-                    {(v: string | null) =>
-                      !v || v === NONE_SENTINEL
-                        ? "Select tone"
-                        : STUDIO_TONE_LABELS[v as StudioTone] ?? v
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value={NONE_SENTINEL}>Unassigned</SelectItem>
-                  {STUDIO_TONES.map((t) => (
-                    <SelectItem key={t} value={t}>
-                      {STUDIO_TONE_LABELS[t]}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">
-                Hook Pattern
+                Opening Style
               </label>
               <Select
                 value={hookPattern}
@@ -986,13 +975,13 @@ function HistoricalPostClassificationCard({
                   <SelectValue>
                     {(v: string | null) =>
                       !v || v === NONE_SENTINEL
-                        ? "Select hook pattern"
+                        ? "Select opening style"
                         : HOOK_PATTERN_LABELS[v as HookPattern] ?? v
                     }
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE_SENTINEL}>Unassigned</SelectItem>
+                  <SelectItem value={NONE_SENTINEL}>Not set</SelectItem>
                   {HOOK_PATTERNS.map((hp) => (
                     <SelectItem key={hp} value={hp}>
                       {HOOK_PATTERN_LABELS[hp]}
@@ -1004,47 +993,20 @@ function HistoricalPostClassificationCard({
 
             <div className="flex flex-col gap-1">
               <label className="font-medium text-muted-foreground">
-                Hook Text Source
+                Viewer Action
               </label>
-              <Select
-                value={hookTextOrigin}
-                onValueChange={(v) => v && setHookTextOrigin(v as HookTextOrigin)}
-              >
-                <SelectTrigger className="w-full" size="sm">
-                  <SelectValue>
-                    {(v: string | null) =>
-                      v && v in HOOK_TEXT_ORIGIN_LABELS
-                        ? HOOK_TEXT_ORIGIN_LABELS[v as HookTextOrigin]
-                        : "Select source"
-                    }
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  {HOOK_TEXT_ORIGINS.filter((o) => o !== "master_synced").map(
-                    (orig) => (
-                      <SelectItem key={orig} value={orig}>
-                        {HOOK_TEXT_ORIGIN_LABELS[orig]}
-                      </SelectItem>
-                    )
-                  )}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">CTA Type</label>
               <Select value={ctaType} onValueChange={(v) => v && setCtaType(v)}>
                 <SelectTrigger className="w-full" size="sm">
                   <SelectValue>
                     {(v: string | null) =>
                       !v || v === NONE_SENTINEL
-                        ? "Select CTA type"
+                        ? "Select viewer action"
                         : CTA_TYPE_LABELS[v as CtaType] ?? v
                     }
                   </SelectValue>
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value={NONE_SENTINEL}>Unassigned</SelectItem>
+                  <SelectItem value={NONE_SENTINEL}>Not set</SelectItem>
                   {CTA_TYPES.map((ct) => (
                     <SelectItem key={ct} value={ct}>
                       {CTA_TYPE_LABELS[ct]}
@@ -1055,41 +1017,175 @@ function HistoricalPostClassificationCard({
             </div>
 
             <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">CTA Text</label>
-              <Input
-                value={ctaText}
-                onChange={(e) => setCtaText(e.target.value)}
-                placeholder='e.g. Comment "AGENT"'
-                className="h-8 text-xs"
-              />
+              <label className="font-medium text-muted-foreground">
+                Video Style (optional — leave blank if unsure)
+              </label>
+              <Select
+                value={editorialFormat}
+                onValueChange={(v) => v && setEditorialFormat(v)}
+              >
+                <SelectTrigger className="w-full" size="sm">
+                  <SelectValue>
+                    {(v: string | null) =>
+                      !v || v === NONE_SENTINEL
+                        ? "Not checked / Optional"
+                        : EDITORIAL_FORMAT_LABELS[v as EditorialFormat] ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE_SENTINEL}>
+                    Not checked / Optional
+                  </SelectItem>
+                  {EDITORIAL_FORMATS.map((fmt) => (
+                    <SelectItem key={fmt} value={fmt}>
+                      {EDITORIAL_FORMAT_LABELS[fmt]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="flex flex-col gap-1">
+              <label className="font-medium text-muted-foreground">
+                Spoken Language (optional — leave blank if unsure)
+              </label>
+              <Select value={language} onValueChange={(v) => v && setLanguage(v)}>
+                <SelectTrigger className="w-full" size="sm">
+                  <SelectValue>
+                    {(v: string | null) =>
+                      !v || v === NONE_SENTINEL
+                        ? "Not checked / Optional"
+                        : STUDIO_LANGUAGE_LABELS[v as StudioLanguage] ?? v
+                    }
+                  </SelectValue>
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={NONE_SENTINEL}>
+                    Not checked / Optional
+                  </SelectItem>
+                  {STUDIO_LANGUAGES.map((lang) => (
+                    <SelectItem key={lang} value={lang}>
+                      {STUDIO_LANGUAGE_LABELS[lang]}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 text-xs">
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">
-                Hook Text ({HOOK_TEXT_ORIGIN_LABELS[hookTextOrigin]})
-              </label>
-              <Textarea
-                value={hookText}
-                onChange={(e) => setHookText(e.target.value)}
-                rows={2}
-                placeholder="Enter spoken opening hook (mark Manually verified) or caption excerpt…"
-                className="text-xs"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label className="font-medium text-muted-foreground">
-                Editorial Notes (Optional)
-              </label>
-              <Textarea
-                value={notes}
-                onChange={(e) => setNotes(e.target.value)}
-                rows={2}
-                placeholder="Optional observation about visual angle, delivery, or context…"
-                className="text-xs"
-              />
-            </div>
+          {/* Tier 2: Expandable More details (optional) — collapsed by default */}
+          <div className="rounded-lg border bg-muted/10">
+            <button
+              type="button"
+              aria-expanded={showMoreDetails}
+              onClick={() => setShowMoreDetails((prev) => !prev)}
+              className="w-full flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium text-muted-foreground hover:text-foreground"
+            >
+              <span>More details (optional)</span>
+              {showMoreDetails ? (
+                <ChevronUp className="size-3.5" />
+              ) : (
+                <ChevronDown className="size-3.5" />
+              )}
+            </button>
+
+            {showMoreDetails && (
+              <div className="border-t p-3 flex flex-col gap-3 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-medium text-muted-foreground">Tone</label>
+                    <Select value={tone} onValueChange={(v) => v && setTone(v)}>
+                      <SelectTrigger className="w-full" size="sm">
+                        <SelectValue>
+                          {(v: string | null) =>
+                            !v || v === NONE_SENTINEL
+                              ? "Select tone"
+                              : STUDIO_TONE_LABELS[v as StudioTone] ?? v
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value={NONE_SENTINEL}>Not set</SelectItem>
+                        {STUDIO_TONES.map((t) => (
+                          <SelectItem key={t} value={t}>
+                            {STUDIO_TONE_LABELS[t]}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="font-medium text-muted-foreground">
+                      Opening Source
+                    </label>
+                    <Select
+                      value={hookTextOrigin}
+                      onValueChange={(v) => setHookTextOrigin(v as HookTextOrigin)}
+                    >
+                      <SelectTrigger className="w-full" size="sm">
+                        <SelectValue>
+                          {(v: string | null) =>
+                            v && v in HOOK_TEXT_ORIGIN_LABELS
+                              ? HOOK_TEXT_ORIGIN_LABELS[v as HookTextOrigin]
+                              : "Select source"
+                          }
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent>
+                        {HOOK_TEXT_ORIGINS.filter((o) => o !== "master_synced").map(
+                          (orig) => (
+                            <SelectItem key={orig} value={orig}>
+                              {HOOK_TEXT_ORIGIN_LABELS[orig]}
+                            </SelectItem>
+                          )
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+
+                  <div className="flex flex-col gap-1">
+                    <label className="font-medium text-muted-foreground">
+                      Action Prompt Text
+                    </label>
+                    <Input
+                      value={ctaText}
+                      onChange={(e) => setCtaText(e.target.value)}
+                      placeholder='e.g. Comment "AGENT"'
+                      className="h-8 text-xs"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                  <div className="flex flex-col gap-1">
+                    <label className="font-medium text-muted-foreground">
+                      Opening Line ({HOOK_TEXT_ORIGIN_LABELS[hookTextOrigin]})
+                    </label>
+                    <Textarea
+                      value={hookText}
+                      onChange={(e) => setHookText(e.target.value)}
+                      rows={2}
+                      placeholder="Enter spoken opening hook or caption excerpt…"
+                      className="text-xs"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label className="font-medium text-muted-foreground">
+                      Personal Notes
+                    </label>
+                    <Textarea
+                      value={notes}
+                      onChange={(e) => setNotes(e.target.value)}
+                      rows={2}
+                      placeholder="Optional note about camera angle, pacing, or context…"
+                      className="text-xs"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="flex flex-wrap items-center justify-end gap-2">
@@ -1100,7 +1196,7 @@ function HistoricalPostClassificationCard({
               onClick={() => void handleSave("manual_save")}
             >
               {saving ? <Loader2 className="animate-spin" /> : null}
-              Save Classification
+              Save Tags
             </Button>
           </div>
         </div>

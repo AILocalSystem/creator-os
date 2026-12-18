@@ -63,7 +63,12 @@ function cleanOptionalText(val: string | null | undefined): string | null {
  * Persists or updates editorial `ContentClassification` for an Instagram `Content` row.
  * Never creates or modifies `MasterContent` or `sourceContextJson`, enforces
  * `classification.accountId === content.accountId`, and prevents silent overwriting
- * of manually verified metadata by `accept_ai`.
+ * of manually verified metadata by AI save modes (`accept_ai` / `confirm_ai`).
+ *
+ * Save modes:
+ * - `manual_save`: Creator writes/edits metadata directly (`classificationSource: "manual"`, `manuallyVerified: true`).
+ * - `accept_ai` (legacy): Applies a staged AI suggestion without explicit creator verification (`classificationSource: "ai_inferred"`, `manuallyVerified: false`).
+ * - `confirm_ai`: Creator explicitly reviews and confirms a staged AI suggestion (`classificationSource: "ai_inferred"`, `manuallyVerified: true`, clearing `aiSuggestionJson` while preserving staged confidence).
  */
 export async function saveContentClassification(
   scopedAccountIds: readonly string[],
@@ -136,8 +141,9 @@ export async function saveContentClassification(
   }
 
   const existing = content.classification;
+  const isAiMode = data.mode === "accept_ai" || data.mode === "confirm_ai";
   if (
-    data.mode === "accept_ai" &&
+    isAiMode &&
     existing?.manuallyVerified &&
     !data.overwriteManual
   ) {
@@ -156,7 +162,8 @@ export async function saveContentClassification(
 
   const isManualSave = data.mode === "manual_save";
   const nextSource = isManualSave ? "manual" : "ai_inferred";
-  const nextManuallyVerified = isManualSave;
+  const nextManuallyVerified =
+    data.mode === "manual_save" || data.mode === "confirm_ai";
 
   const nextHookTextOrigin = nextHookText
     ? data.hookTextOrigin ??

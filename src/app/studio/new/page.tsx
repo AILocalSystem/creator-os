@@ -5,20 +5,30 @@ import { getStudioContentById } from "@/lib/studio/generate-content";
 
 export const dynamic = "force-dynamic";
 
+function readSingleParam(value: string | string[] | undefined): string | undefined {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const trimmed = typeof raw === "string" ? raw.trim() : "";
+  return trimmed || undefined;
+}
+
 export default async function StudioNewPage(props: PageProps<"/studio/new">) {
   const [searchParams, scope] = await Promise.all([
     props.searchParams,
     getServerDataScope(),
   ]);
 
-  const draftId =
-    typeof searchParams.draftId === "string" && searchParams.draftId.trim()
-      ? searchParams.draftId.trim()
-      : null;
+  const draftId = readSingleParam(searchParams.draftId) ?? null;
 
   const existingDraft = draftId
     ? await getStudioContentById(draftId, scope.scopedAccountIds)
     : null;
+
+  const prefillTopic = readSingleParam(searchParams.topic);
+  const prefillPillar = readSingleParam(searchParams.pillar);
+  const initialPrefill =
+    !existingDraft && (prefillTopic || prefillPillar)
+      ? { topic: prefillTopic, pillar: prefillPillar }
+      : undefined;
 
   const instagramAccounts = scope.scopedAccounts
     .filter((a) => a.platform === "instagram")
@@ -46,6 +56,7 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
       <StudioCreationForm
         scopedAccounts={instagramAccounts}
         existingDraft={existingDraft}
+        initialPrefill={initialPrefill}
         missingRequestedDraft={Boolean(draftId && !existingDraft)}
       />
     </div>

@@ -71,7 +71,7 @@ export const HOOK_TEXT_ORIGINS = [
 export type HookTextOrigin = (typeof HOOK_TEXT_ORIGINS)[number];
 
 export const HOOK_TEXT_ORIGIN_LABELS: Record<HookTextOrigin, string> = {
-  caption_excerpt: "Caption-derived (spoken hook unverified)",
+  caption_excerpt: "From post caption (spoken opening not checked)",
   manual_verified: "Manually verified spoken/written hook",
   master_synced: "Synced from Studio script",
 };
@@ -125,7 +125,7 @@ export const SaveContentClassificationInputSchema = z.object({
   ctaText: z.string().trim().max(300).nullable().optional(),
   ctaType: z.enum(CTA_TYPES).nullable().optional(),
   notes: z.string().trim().max(500).nullable().optional(),
-  mode: z.enum(["manual_save", "accept_ai"]).default("manual_save"),
+  mode: z.enum(["manual_save", "accept_ai", "confirm_ai"]).default("manual_save"),
   overwriteManual: z.boolean().default(false),
 });
 
@@ -162,6 +162,8 @@ export interface EffectiveContentMetadata {
   aiConfidence: number | null;
   isComplete: boolean;
   missingFields: string[];
+  isCoreComplete: boolean;
+  missingCoreFields: string[];
 }
 
 export interface MasterContentLikeForResolution {
@@ -256,6 +258,11 @@ export function resolveEffectiveContentMetadata(params: {
   if (!hookPattern) missingFields.push("hookPattern");
   if (!ctaType) missingFields.push("ctaType");
 
+  const missingCoreFields: string[] = [];
+  if (!pillar) missingCoreFields.push("pillar");
+  if (!hookPattern) missingCoreFields.push("hookPattern");
+  if (!ctaType) missingCoreFields.push("ctaType");
+
   return {
     pillar,
     editorialFormat,
@@ -273,5 +280,7 @@ export function resolveEffectiveContentMetadata(params: {
     aiConfidence: classification?.aiConfidence ?? null,
     isComplete: missingFields.length === 0,
     missingFields,
+    isCoreComplete: missingCoreFields.length === 0,
+    missingCoreFields,
   };
 }

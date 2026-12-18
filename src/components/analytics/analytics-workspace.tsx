@@ -130,7 +130,7 @@ const SORT_LABELS: Record<ContentSortKey, string> = {
   reach: "Highest reach",
   saves: "Most saves",
   er: "Highest engagement rate",
-  leads: "Most attributed leads",
+  leads: "Most enquiries",
 };
 
 function renderFormatIcon(mediaProductType: string | null, contentType: string) {
@@ -559,13 +559,13 @@ export function AnalyticsWorkspace({
                 if (v) updateSearchParams({ pillar: v });
               }}
             >
-              <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Content pillar filter">
+              <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Main Topic filter">
                 <SelectValue>
-                  {(v: string | null) => (!v || v === "all" ? "All pillars" : v)}
+                  {(v: string | null) => (!v || v === "all" ? "All main topics" : v)}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All pillars</SelectItem>
+                <SelectItem value="all">All main topics</SelectItem>
                 {data.availablePillars.map((pillar) => (
                   <SelectItem key={pillar} value={pillar}>
                     {pillar}
@@ -692,18 +692,13 @@ export function AnalyticsWorkspace({
         <div className="w-full overflow-x-auto pb-1">
           <TabsList className="w-max min-w-full sm:w-fit">
             <TabsTrigger value="overview">Overview</TabsTrigger>
+            <TabsTrigger value="intelligence">
+              What&apos;s Working?
+            </TabsTrigger>
             <TabsTrigger value="content">
               Post Breakdown ({data.rows.length})
             </TabsTrigger>
             <TabsTrigger value="attribution">Topics &amp; Enquiries</TabsTrigger>
-            <TabsTrigger value="reconcile">
-              Link to Scripts
-              {kpis.unlinkedQueueCount > 0 ? (
-                <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
-                  {kpis.unlinkedQueueCount}
-                </Badge>
-              ) : null}
-            </TabsTrigger>
             <TabsTrigger value="readiness">
               Organize Past Posts
               {readiness.summary.notYetRefreshedCount > 0 ||
@@ -713,8 +708,13 @@ export function AnalyticsWorkspace({
                 </Badge>
               ) : null}
             </TabsTrigger>
-            <TabsTrigger value="intelligence">
-              What&apos;s Working?
+            <TabsTrigger value="reconcile">
+              Link Posts to Scripts
+              {kpis.unlinkedQueueCount > 0 ? (
+                <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
+                  {kpis.unlinkedQueueCount}
+                </Badge>
+              ) : null}
             </TabsTrigger>
           </TabsList>
         </div>
@@ -916,9 +916,9 @@ export function AnalyticsWorkspace({
             <Card>
               <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Top Topics &amp; Pillars</CardTitle>
+                  <CardTitle>Top Main Topics</CardTitle>
                   <CardDescription>
-                    Grouped by linked Studio draft pillar.
+                    Grouped by linked Studio draft Main Topic.
                   </CardDescription>
                 </div>
                 <Button
@@ -949,7 +949,7 @@ export function AnalyticsWorkspace({
                           </div>
                           <div className="text-muted-foreground">
                             {p.postCount} post{p.postCount === 1 ? "" : "s"} ·{" "}
-                            {p.leadCount} lead{p.leadCount === 1 ? "" : "s"}
+                            {p.leadCount} enquir{p.leadCount === 1 ? "y" : "ies"}
                           </div>
                         </div>
                         <div className="text-right font-mono shrink-0">
@@ -1096,7 +1096,7 @@ export function AnalyticsWorkspace({
                   <TableHeader>
                     <TableRow>
                       <TableHead>Post &amp; Studio Link</TableHead>
-                      <TableHead>Format / Pillar</TableHead>
+                      <TableHead>Format / Main Topic</TableHead>
                       <TableHead className="text-right">Views</TableHead>
                       <TableHead className="text-right">Reach</TableHead>
                       <TableHead className="text-right">Likes</TableHead>
@@ -1105,7 +1105,7 @@ export function AnalyticsWorkspace({
                       <TableHead className="text-right">Saves</TableHead>
                       <TableHead className="text-right">Engagement Rate</TableHead>
                       <TableHead>Baseline Delta</TableHead>
-                      <TableHead className="text-right">Leads</TableHead>
+                      <TableHead className="text-right">Enquiries</TableHead>
                       <TableHead className="text-right">Actions</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -1356,7 +1356,7 @@ function MobilePostPerformanceCard({
           </div>
           {row.leadCount > 0 && (
             <Badge variant="secondary" className="font-mono">
-              {row.leadCount} lead{row.leadCount === 1 ? "" : "s"}
+              {row.leadCount} enquir{row.leadCount === 1 ? "y" : "ies"}
             </Badge>
           )}
         </div>

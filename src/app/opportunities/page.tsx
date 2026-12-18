@@ -195,13 +195,13 @@ function PublishedPerformanceContextPanel({
             {linkedPostsWithMetricsCount === 0 ? (
               <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
                 <span>
-                  No reconciled published posts with Insights snapshots yet for @{username}.
+                  No linked published posts with Insights stats yet for @{username}.
                 </span>
                 <Link
                   href="/analytics?tab=reconcile"
                   className="underline underline-offset-2 text-foreground"
                 >
-                  Reconcile Posts →
+                  Link Posts to Scripts →
                 </Link>
               </div>
             ) : (
@@ -226,7 +226,7 @@ function PublishedPerformanceContextPanel({
                     </div>
                   </div>
                   <div className="rounded-md border bg-background p-2">
-                    <div className="text-muted-foreground">Attributed Leads</div>
+                    <div className="text-muted-foreground">Enquiries Linked</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {baseline.totalAttributedLeads}
                     </div>
@@ -236,7 +236,7 @@ function PublishedPerformanceContextPanel({
                 {byPillar.length > 0 && (
                   <div className="flex flex-col gap-1.5">
                     <div className="font-medium text-muted-foreground">
-                      Top Published Pillars
+                      Top Main Topics
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {byPillar.slice(0, 4).map((p) => (
@@ -247,8 +247,8 @@ function PublishedPerformanceContextPanel({
                         >
                           {p.pillar}: {p.postCount} post{p.postCount === 1 ? "" : "s"} ·{" "}
                           {formatMetricNum(p.avgViews)} avg views ·{" "}
-                          {formatMetricPct(p.medianErByReach)} ER · {p.leadCount} lead
-                          {p.leadCount === 1 ? "" : "s"}
+                          {formatMetricPct(p.medianErByReach)} ER · {p.leadCount} enquir
+                          {p.leadCount === 1 ? "y" : "ies"}
                         </Badge>
                       ))}
                     </div>

@@ -700,7 +700,7 @@ function HistoricalPostClassificationCard({
                 Needs Organizing
               </Badge>
             )}
-            {post.stagedAiSuggestion && !post.effective.manuallyVerified && (
+            {stagedSuggestion && !post.effective.manuallyVerified && (
               <Badge
                 variant="outline"
                 className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
@@ -762,6 +762,18 @@ function HistoricalPostClassificationCard({
           >
             Post Stats
           </Link>
+          {!expanded && !post.effective.manuallyVerified && stagedSuggestion && (
+            <Button
+              type="button"
+              size="xs"
+              variant="default"
+              disabled={saving || suggesting}
+              onClick={() => void handleSave("confirm_ai")}
+            >
+              {saving ? <Loader2 className="animate-spin" /> : null}
+              Confirm Suggestion
+            </Button>
+          )}
           <Button
             type="button"
             size="xs"
@@ -774,6 +786,80 @@ function HistoricalPostClassificationCard({
           </Button>
         </div>
       </div>
+
+      {!expanded && !post.effective.manuallyVerified && stagedSuggestion && (
+        <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/40 dark:border-indigo-900/70 dark:bg-indigo-950/20 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+          <span className="font-medium text-foreground shrink-0">
+            AI Suggestion Preview:
+          </span>
+          <span className="text-muted-foreground">
+            Main Topic:{" "}
+            <strong className="text-foreground">
+              {stagedSuggestion.pillar ?? "Needs Review"}
+            </strong>
+          </span>
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">
+            Opening Style:{" "}
+            <strong className="text-foreground">
+              {HOOK_PATTERN_LABELS[stagedSuggestion.hookPattern]}
+            </strong>
+          </span>
+          <span className="text-muted-foreground">·</span>
+          <span className="text-muted-foreground">
+            Viewer Action:{" "}
+            <strong className="text-foreground">
+              {CTA_TYPE_LABELS[stagedSuggestion.ctaType]}
+            </strong>
+          </span>
+          {stagedSuggestion.hookText && (
+            <>
+              <span className="text-muted-foreground">·</span>
+              <span className="text-muted-foreground min-w-0 max-w-full truncate">
+                Opening Line (Caption excerpt):{" "}
+                <span className="italic text-foreground">
+                  &ldquo;
+                  {stagedSuggestion.hookText.length > 64
+                    ? `${stagedSuggestion.hookText.slice(0, 64).trimEnd()}…`
+                    : stagedSuggestion.hookText}
+                  &rdquo;
+                </span>
+              </span>
+            </>
+          )}
+          {!stagedSuggestion.editorialFormat && !stagedSuggestion.language ? (
+            <>
+              <span className="text-muted-foreground">·</span>
+              <span className="text-muted-foreground">
+                Video Style &amp; Spoken Language left blank
+              </span>
+            </>
+          ) : !stagedSuggestion.editorialFormat ? (
+            <>
+              <span className="text-muted-foreground">·</span>
+              <span className="text-muted-foreground">Video Style left blank</span>
+            </>
+          ) : !stagedSuggestion.language ? (
+            <>
+              <span className="text-muted-foreground">·</span>
+              <span className="text-muted-foreground">Spoken Language left blank</span>
+            </>
+          ) : null}
+        </div>
+      )}
+
+      {!expanded && feedback && (
+        <div
+          role={feedback.kind === "error" ? "alert" : "status"}
+          className={
+            feedback.kind === "error"
+              ? "rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+              : "rounded-md border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+          }
+        >
+          {feedback.text}
+        </div>
+      )}
 
       {expanded && (
         <div className="border-t pt-3 flex flex-col gap-3">
@@ -1147,7 +1233,7 @@ function HistoricalPostClassificationCard({
 
                   <div className="flex flex-col gap-1">
                     <label className="font-medium text-muted-foreground">
-                      Action Prompt Text
+                      Action Prompt
                     </label>
                     <Input
                       value={ctaText}
@@ -1173,7 +1259,7 @@ function HistoricalPostClassificationCard({
                   </div>
                   <div className="flex flex-col gap-1">
                     <label className="font-medium text-muted-foreground">
-                      Personal Notes
+                      Notes
                     </label>
                     <Textarea
                       value={notes}

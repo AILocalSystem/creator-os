@@ -38,14 +38,14 @@ export type SampleConfidenceTier =
   | "strong";
 
 export const SAMPLE_CONFIDENCE_LABELS: Record<SampleConfidenceTier, string> = {
-  insufficient: "Too few posts yet (< 3)",
-  low: "Early history (3–4 posts)",
-  moderate: "Steady history (5–9 posts)",
-  strong: "Reliable history (10+ posts)",
+  insufficient: "Too Few Posts Yet (< 3)",
+  low: "Early History (3–4 Posts)",
+  moderate: "Steady History (5–9 Posts)",
+  strong: "Compared with 10+ Other Posts",
 };
 
 export const SAMPLE_CONFIDENCE_DISCLOSURE =
-  "History labels (Too few <3, Early 3–4, Steady 5–9, Reliable 10+) only show how many other posts exist for comparison — they are not statistical guarantees.";
+  "History labels (Too Few <3, Early 3–4, Steady 5–9, Compared with 10+) only show how many other posts exist for comparison — they are not statistical guarantees.";
 
 export type PeerComparisonDirection =
   | "above"
@@ -126,6 +126,32 @@ export function getSampleConfidenceTier(
     return "moderate";
   }
   return "strong";
+}
+
+/**
+ * Formats a creator-friendly sample comparison label using an explicit peer
+ * count and unit (e.g., "Reels"), falling back to SAMPLE_CONFIDENCE_LABELS
+ * when sampleCount is omitted or non-finite.
+ */
+export function formatSampleComparisonLabel(
+  tier: SampleConfidenceTier,
+  sampleCount?: number,
+  unitLabel = "Posts"
+): string {
+  if (typeof sampleCount === "number" && Number.isFinite(sampleCount)) {
+    const cleanUnit = unitLabel.trim() || "Posts";
+    switch (tier) {
+      case "insufficient":
+        return `Too Few ${cleanUnit} Yet (< 3)`;
+      case "low":
+        return `Early History (${sampleCount} Other ${cleanUnit})`;
+      case "moderate":
+        return `Steady History (${sampleCount} Other ${cleanUnit})`;
+      case "strong":
+        return `Compared with ${sampleCount} Other ${cleanUnit}`;
+    }
+  }
+  return SAMPLE_CONFIDENCE_LABELS[tier];
 }
 
 function describeMetricStatusLimitation(

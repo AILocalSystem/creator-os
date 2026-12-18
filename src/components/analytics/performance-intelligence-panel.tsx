@@ -63,6 +63,7 @@ import {
   POST_AGE_BUCKET_LABELS,
   SAMPLE_CONFIDENCE_DISCLOSURE,
   SAMPLE_CONFIDENCE_LABELS,
+  formatSampleComparisonLabel,
   type MetricPeerComparison,
   type MetricStatusCode,
   type SampleConfidenceTier,
@@ -265,21 +266,13 @@ function resolveSummaryWatchTimeFallback(
 function ConfidenceTierBadge({
   tier,
   sampleCount,
-  compact = false,
+  unitLabel = "Posts",
 }: {
   tier: SampleConfidenceTier;
   sampleCount?: number;
-  compact?: boolean;
+  unitLabel?: string;
 }) {
-  const label = compact
-    ? tier === "insufficient"
-      ? `n=${sampleCount ?? 0} (<3)`
-      : tier === "low"
-        ? `Low (n=${sampleCount ?? 3})`
-        : tier === "moderate"
-          ? `Mod (n=${sampleCount ?? 5})`
-          : `Strong (n=${sampleCount ?? 10})`
-    : SAMPLE_CONFIDENCE_LABELS[tier];
+  const label = formatSampleComparisonLabel(tier, sampleCount, unitLabel);
 
   if (tier === "insufficient") {
     return (
@@ -522,7 +515,7 @@ function buildReachTakeaway(
   if (discovery.medianViews !== null && discovery.medianReach !== null) {
     const replayText =
       discovery.medianViewsPerReachedAccount !== null
-        ? ` (${discovery.medianViewsPerReachedAccount.toFixed(2)}× replays per viewer)`
+        ? ` (${discovery.medianViewsPerReachedAccount.toFixed(2)}× average views per person reached)`
         : "";
     const base = `Your typical post gets ${formatNullableInteger(discovery.medianViews)} views across ${formatNullableInteger(discovery.medianReach)} people reached${replayText}.`;
     return discovery.confidenceTier === "insufficient"
@@ -580,7 +573,7 @@ function buildEnquiriesTakeaway(
         : "";
     return `${business.totalAttributedLeads} direct comment enquir${business.totalAttributedLeads === 1 ? "y" : "ies"} came from ${business.postsWithAttributedLeads} post${business.postsWithAttributedLeads === 1 ? "" : "s"}${highIntentPart}.`;
   }
-  return "No direct comment enquiries have been attributed to posts in this view yet.";
+  return "No enquiries linked to posts in this view yet.";
 }
 
 function DimensionStatTile({
@@ -1075,7 +1068,10 @@ export function PerformanceIntelligencePanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>1. Reach &amp; Views</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+                >
                   Views {discovery.viewsCoverage.withData}/
                   {discovery.viewsCoverage.total} · Reach{" "}
                   {discovery.reachCoverage.withData}/
@@ -1108,7 +1104,7 @@ export function PerformanceIntelligencePanel({
                 subtext={`Avg: ${formatNullableInteger(discovery.avgReach)}`}
               />
               <DimensionStatTile
-                label="Replays per Viewer"
+                label="Average Views per Person Reached"
                 value={formatViewsPerReach(
                   discovery.medianViewsPerReachedAccount
                 )}
@@ -1144,7 +1140,6 @@ export function PerformanceIntelligencePanel({
                         </span>
                         <ConfidenceTierBadge
                           tier={baseline.metrics.views.confidenceTier}
-                          sampleCount={baseline.metrics.views.sampleCount}
                         />
                       </div>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground font-mono">
@@ -1167,7 +1162,7 @@ export function PerformanceIntelligencePanel({
                           (n={baseline.metrics.reach.sampleCount})
                         </span>
                         <span>
-                          Replay med:{" "}
+                          Avg views / person:{" "}
                           <strong className="text-foreground">
                             {formatViewsPerReach(
                               baseline.metrics.viewsPerReachedAccount.median
@@ -1193,7 +1188,10 @@ export function PerformanceIntelligencePanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>2. Reactions &amp; Comments</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+                >
                   n={erSampleCount} · {engagement.coverage.withData}/
                   {engagement.coverage.total} posts
                 </Badge>
@@ -1252,7 +1250,10 @@ export function PerformanceIntelligencePanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>3. What People Found Valuable</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+                >
                   Saves {resonance.coverage.withSaveRate}/
                   {resonance.coverage.total} · Shares{" "}
                   {resonance.coverage.withShareRate}/
@@ -1326,11 +1327,19 @@ export function PerformanceIntelligencePanel({
             <div className="flex flex-wrap items-center justify-between gap-2">
               <CardTitle>4. Enquiries Generated</CardTitle>
               <div className="flex flex-wrap items-center gap-1.5">
-                <Badge variant="outline" className="font-mono text-[11px]">
+                <Badge
+                  variant="outline"
+                  className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+                >
                   {business.postsWithAttributedLeads}/{business.postCount} posts
                   w/ enquiries
                 </Badge>
-                <Badge variant="secondary">Direct Comment Enquiries</Badge>
+                <Badge
+                  variant="secondary"
+                  className="max-w-full whitespace-normal text-left h-auto"
+                >
+                  Enquiries Linked to This Post
+                </Badge>
               </div>
             </div>
             <CardDescription>
@@ -1341,7 +1350,7 @@ export function PerformanceIntelligencePanel({
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
               <DimensionStatTile
-                label="Direct Enquiries"
+                label="Enquiries Linked to This Post"
                 value={formatNullableInteger(business.totalAttributedLeads)}
               />
               <DimensionStatTile
@@ -1611,7 +1620,7 @@ function FragmentRow({
                 })}
               </span>
               <span className="text-muted-foreground font-sans">
-                Replays/viewer:
+                Avg views/person:
               </span>
               <span className="text-right">
                 {formatViewsPerReach(post.discovery.viewsPerReachedAccount, {
@@ -1636,7 +1645,7 @@ function FragmentRow({
               <ConfidenceTierBadge
                 tier={post.discovery.viewsComparison.confidenceTier}
                 sampleCount={post.discovery.viewsComparison.sampleCount}
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
           </div>
@@ -1705,7 +1714,7 @@ function FragmentRow({
                 sampleCount={
                   post.engagement.engagementRateByReachComparison.sampleCount
                 }
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
           </div>
@@ -1767,7 +1776,7 @@ function FragmentRow({
                 sampleCount={
                   post.resonance.saveRateByReachComparison.sampleCount
                 }
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
           </div>
@@ -1809,7 +1818,7 @@ function FragmentRow({
               <ConfidenceTierBadge
                 tier={post.business.leadCountComparison.confidenceTier}
                 sampleCount={post.business.leadCountComparison.sampleCount}
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
           </div>
@@ -1939,12 +1948,12 @@ function MobilePostIntelligenceCard({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           {/* Discovery */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Reach &amp; Views</span>
               <ConfidenceTierBadge
                 tier={post.discovery.viewsComparison.confidenceTier}
                 sampleCount={post.discovery.viewsComparison.sampleCount}
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
@@ -1974,7 +1983,7 @@ function MobilePostIntelligenceCard({
               </div>
               <div className="min-w-0">
                 <div className="text-[10px] text-muted-foreground font-sans">
-                  Replay
+                  Avg views/person
                 </div>
                 <div className="break-words">
                   {formatViewsPerReach(post.discovery.viewsPerReachedAccount, {
@@ -1993,7 +2002,7 @@ function MobilePostIntelligenceCard({
 
           {/* Engagement */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Reactions</span>
               <ConfidenceTierBadge
                 tier={
@@ -2002,7 +2011,7 @@ function MobilePostIntelligenceCard({
                 sampleCount={
                   post.engagement.engagementRateByReachComparison.sampleCount
                 }
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
@@ -2056,14 +2065,14 @@ function MobilePostIntelligenceCard({
 
           {/* Resonance */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Valuable</span>
               <ConfidenceTierBadge
                 tier={post.resonance.saveRateByReachComparison.confidenceTier}
                 sampleCount={
                   post.resonance.saveRateByReachComparison.sampleCount
                 }
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
@@ -2115,12 +2124,12 @@ function MobilePostIntelligenceCard({
 
           {/* Business */}
           <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
-            <div className="flex items-center justify-between gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Enquiries</span>
               <ConfidenceTierBadge
                 tier={post.business.leadCountComparison.confidenceTier}
                 sampleCount={post.business.leadCountComparison.sampleCount}
-                compact
+                unitLabel={post.canonicalFormat === "REEL" ? "Reels" : "Posts"}
               />
             </div>
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
@@ -2201,6 +2210,7 @@ function ComparisonMetricRow({
   snapshotStatus,
   neutralNote,
   extraMeta,
+  unitLabel = "Posts",
 }: {
   label: string;
   comparison: MetricPeerComparison;
@@ -2208,6 +2218,7 @@ function ComparisonMetricRow({
   snapshotStatus: string | null;
   neutralNote?: string;
   extraMeta?: ReactNode;
+  unitLabel?: string;
 }) {
   return (
     <div className="rounded-md border bg-background p-2 text-xs flex flex-col gap-1 min-w-0">
@@ -2242,7 +2253,7 @@ function ComparisonMetricRow({
           <ConfidenceTierBadge
             tier={comparison.confidenceTier}
             sampleCount={comparison.sampleCount}
-            compact
+            unitLabel={unitLabel}
           />
         </div>
       </div>
@@ -2263,6 +2274,7 @@ function PostFourDimensionalBreakdown({
 }) {
   const { ageInfo, classification, discovery, engagement, resonance, business } =
     post;
+  const peerUnitLabel = post.canonicalFormat === "REEL" ? "Reels" : "Posts";
 
   return (
     <div className="flex flex-col gap-4 min-w-0">
@@ -2346,12 +2358,14 @@ function PostFourDimensionalBreakdown({
                 comparison={discovery.ageMatchedViews}
                 kind="integer"
                 snapshotStatus={post.snapshotStatus}
+                unitLabel={peerUnitLabel}
               />
               <ComparisonMetricRow
                 label="Age-Matched Reach"
                 comparison={discovery.ageMatchedReach}
                 kind="integer"
                 snapshotStatus={post.snapshotStatus}
+                unitLabel={peerUnitLabel}
               />
             </div>
           ) : null}
@@ -2471,19 +2485,22 @@ function PostFourDimensionalBreakdown({
             comparison={discovery.viewsComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Reach"
             comparison={discovery.reachComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
-            label="Replays per Viewer"
+            label="Average Views per Person Reached"
             comparison={discovery.viewsPerReachedAccountComparison}
             kind="ratio"
             snapshotStatus={post.snapshotStatus}
             neutralNote="Informational · neutral"
+            unitLabel={peerUnitLabel}
           />
         </div>
 
@@ -2497,6 +2514,7 @@ function PostFourDimensionalBreakdown({
             comparison={engagement.engagementRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Total Interactions"
@@ -2506,24 +2524,28 @@ function PostFourDimensionalBreakdown({
             extraMeta={
               <MetricSourceLabel source={engagement.totalInteractionsSource} />
             }
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Likes"
             comparison={engagement.likesComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Comments"
             comparison={engagement.commentsComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Comment Rate by Reach"
             comparison={engagement.commentRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
         </div>
 
@@ -2537,30 +2559,35 @@ function PostFourDimensionalBreakdown({
             comparison={resonance.saveRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Share Rate"
             comparison={resonance.shareRateByReachComparison}
             kind="percent"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Saves"
             comparison={resonance.savesComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Shares"
             comparison={resonance.sharesComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
           <ComparisonMetricRow
             label="Avg Watch Time"
             comparison={resonance.avgWatchTimeMsComparison}
             kind="watch_time"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
             neutralNote={
               !resonance.watchTimeSupported
                 ? "Reels only"
@@ -2575,7 +2602,7 @@ function PostFourDimensionalBreakdown({
         <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
-              Enquiries Generated (Direct Comment Enquiries)
+              Enquiries Linked to This Post
             </span>
             <Badge variant="outline" className="font-mono text-[11px]">
               {business.attributedLeadCount} attributed
@@ -2583,10 +2610,11 @@ function PostFourDimensionalBreakdown({
           </div>
 
           <ComparisonMetricRow
-            label="Direct Enquiries"
+            label="Enquiries Linked to This Post"
             comparison={business.leadCountComparison}
             kind="integer"
             snapshotStatus={post.snapshotStatus}
+            unitLabel={peerUnitLabel}
           />
 
           {business.leads.length === 0 ? (

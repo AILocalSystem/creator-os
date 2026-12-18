@@ -10,6 +10,7 @@ import {
   compareMetricToPeerMedian,
   computePostAgeInfo,
   computeViewsPerReachedAccount,
+  formatSampleComparisonLabel,
   getSampleConfidenceTier,
   normalizeCanonicalFormat,
 } from "./performance-metrics";
@@ -60,11 +61,56 @@ test("2 & 4. Median benchmarks (odd/even peers) and sample-size confidence tier 
   assert.equal(getSampleConfidenceTier(9), "moderate");
   assert.equal(getSampleConfidenceTier(10), "strong");
   assert.equal(getSampleConfidenceTier(25), "strong");
-  assert.equal(SAMPLE_CONFIDENCE_LABELS.insufficient, "Too few posts yet (< 3)");
-  assert.equal(SAMPLE_CONFIDENCE_LABELS.low, "Early history (3–4 posts)");
-  assert.equal(SAMPLE_CONFIDENCE_LABELS.moderate, "Steady history (5–9 posts)");
-  assert.equal(SAMPLE_CONFIDENCE_LABELS.strong, "Reliable history (10+ posts)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.insufficient, "Too Few Posts Yet (< 3)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.low, "Early History (3–4 Posts)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.moderate, "Steady History (5–9 Posts)");
+  assert.equal(SAMPLE_CONFIDENCE_LABELS.strong, "Compared with 10+ Other Posts");
+  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("Too Few <3"));
+  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("Early 3–4"));
+  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("Steady 5–9"));
+  assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("Compared with 10+"));
   assert.ok(SAMPLE_CONFIDENCE_DISCLOSURE.includes("not statistical guarantees"));
+
+  assert.equal(
+    formatSampleComparisonLabel("strong", 13, "Reels"),
+    "Compared with 13 Other Reels"
+  );
+  assert.equal(
+    formatSampleComparisonLabel("moderate", 7, "Carousels"),
+    "Steady History (7 Other Carousels)"
+  );
+  assert.equal(
+    formatSampleComparisonLabel("low", 4, "Posts"),
+    "Early History (4 Other Posts)"
+  );
+  assert.equal(
+    formatSampleComparisonLabel("insufficient", 2, "Reels"),
+    "Too Few Reels Yet (< 3)"
+  );
+  assert.equal(
+    formatSampleComparisonLabel("strong", 10),
+    "Compared with 10 Other Posts"
+  );
+  assert.equal(
+    formatSampleComparisonLabel("insufficient"),
+    SAMPLE_CONFIDENCE_LABELS.insufficient
+  );
+  assert.equal(
+    formatSampleComparisonLabel("low"),
+    SAMPLE_CONFIDENCE_LABELS.low
+  );
+  assert.equal(
+    formatSampleComparisonLabel("moderate"),
+    SAMPLE_CONFIDENCE_LABELS.moderate
+  );
+  assert.equal(
+    formatSampleComparisonLabel("strong"),
+    SAMPLE_CONFIDENCE_LABELS.strong
+  );
+  assert.equal(
+    formatSampleComparisonLabel("strong", Number.NaN, "Reels"),
+    SAMPLE_CONFIDENCE_LABELS.strong
+  );
 
   // Insufficient (<3) returns null baselineMedian, null diffs, unavailable direction
   const insuff = compareMetricToPeerMedian(500, [100, 200, null, undefined], {

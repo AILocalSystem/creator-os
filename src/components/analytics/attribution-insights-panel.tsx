@@ -67,7 +67,7 @@ function BreakdownMiniList({
                   </strong>
                 </span>
                 <span>
-                  Leads:{" "}
+                  Enquiries:{" "}
                   <strong className="font-mono text-foreground">{item.leadCount}</strong>
                 </span>
               </div>
@@ -102,9 +102,9 @@ export function AttributionInsightsPanel({
       {/* Pillar & Topic Breakdown Table */}
       <Card>
         <CardHeader>
-          <CardTitle>Content Pillar &amp; Topic Performance</CardTitle>
+          <CardTitle>Main Topic Performance</CardTitle>
           <CardDescription>
-            Grouped by linked Studio project pillar. Unlinked posts appear under Unassigned / Unlinked until reconciled.
+            Grouped by linked Studio project Main Topic. Unlinked posts appear under Unassigned / Unlinked until linked.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -116,12 +116,12 @@ export function AttributionInsightsPanel({
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead>Content Pillar</TableHead>
+                  <TableHead>Main Topic</TableHead>
                   <TableHead className="text-right">Posts</TableHead>
                   <TableHead className="text-right">Avg Views</TableHead>
                   <TableHead className="text-right">Median ER (Reach)</TableHead>
                   <TableHead className="text-right">Median Save Rate</TableHead>
-                  <TableHead className="text-right">Leads</TableHead>
+                  <TableHead className="text-right">Enquiries</TableHead>
                   <TableHead className="text-right">Request Comments</TableHead>
                 </TableRow>
               </TableHeader>
@@ -186,7 +186,7 @@ export function AttributionInsightsPanel({
             <div className="rounded-lg border p-3.5 flex flex-col gap-2.5">
               <div className="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                 <Sparkles className="size-3.5" />
-                <span>Linked Hook Previews &amp; Observed Outcomes</span>
+                <span>Linked Opening Lines &amp; Post Results</span>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
                 {hookRows.map((row) => (
@@ -212,7 +212,7 @@ export function AttributionInsightsPanel({
                         Save Rate: {formatNullablePercent(row.saveRateByReach, { decimals: 2 })}
                       </span>
                       <span>·</span>
-                      <span>Leads: {row.leadCount}</span>
+                      <span>Enquiries: {row.leadCount}</span>
                     </div>
                   </div>
                 ))}
@@ -228,22 +228,22 @@ export function AttributionInsightsPanel({
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle className="flex items-center gap-2">
               <Briefcase className="size-4" />
-              <span>Business Attribution Summary</span>
+              <span>Enquiries Summary</span>
             </CardTitle>
-            <Badge variant="outline">Comment-Originated</Badge>
+            <Badge variant="outline">From Comments</Badge>
           </div>
           <div
             role="note"
             className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
           >
-            Comment-originated leads &amp; inquiries — not verified revenue attribution.
+            Enquiries from real post comments — not verified revenue.
           </div>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="rounded-lg border p-3.5">
               <div className="text-xs text-muted-foreground">
-                Posts with comment-originated leads
+                Posts with comment enquiries
               </div>
               <div className="mt-1 text-2xl font-semibold tabular-nums font-mono">
                 {attributionSummary.postsWithLeadsCount}
@@ -251,7 +251,7 @@ export function AttributionInsightsPanel({
             </div>
             <div className="rounded-lg border p-3.5">
               <div className="text-xs text-muted-foreground">
-                Total Inquiries (Leads)
+                Total Enquiries
               </div>
               <div className="mt-1 text-2xl font-semibold tabular-nums font-mono">
                 {attributionSummary.totalLeadsCount}
@@ -263,11 +263,11 @@ export function AttributionInsightsPanel({
             <div className="rounded-lg border p-3.5 flex flex-col gap-2">
               <div className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <MessageSquare className="size-3.5" />
-                <span>Leads by Intent</span>
+                <span>Enquiries by Intent</span>
               </div>
               {attributionSummary.leadsByIntent.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No comment-originated leads in this filter range.
+                  No comment enquiries in this filter range.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">
@@ -282,11 +282,11 @@ export function AttributionInsightsPanel({
 
             <div className="rounded-lg border p-3.5 flex flex-col gap-2">
               <div className="text-xs font-medium text-muted-foreground">
-                Leads by CRM Stage / Status
+                Enquiries by Status
               </div>
               {attributionSummary.leadsByStatus.length === 0 ? (
                 <p className="text-xs text-muted-foreground">
-                  No CRM lead status records in this filter range.
+                  No enquiry status records in this filter range.
                 </p>
               ) : (
                 <div className="flex flex-wrap gap-2">

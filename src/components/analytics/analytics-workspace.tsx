@@ -72,6 +72,7 @@ import type {
 } from "@/lib/analytics/queries";
 import type { InsightsSyncOutcome } from "@/lib/analytics/sync-insights";
 import type { PerformanceIntelligenceData } from "@/lib/intelligence/performance-intelligence";
+import type { ContentPatternDiscoveryResult } from "@/lib/intelligence/pattern-discovery";
 import type { Phase7ReadinessWorkspaceData } from "@/lib/intelligence/readiness";
 
 export type AnalyticsTabKey =
@@ -188,6 +189,7 @@ export function AnalyticsWorkspace({
   data,
   readiness,
   intelligenceData,
+  patternDiscovery,
   accounts,
   filters,
   intelligenceFilters,
@@ -195,6 +197,7 @@ export function AnalyticsWorkspace({
   data: AnalyticsWorkspaceData;
   readiness: Phase7ReadinessWorkspaceData;
   intelligenceData: PerformanceIntelligenceData;
+  patternDiscovery: ContentPatternDiscoveryResult;
   accounts: AnalyticsAccountOption[];
   filters: AnalyticsFilterState;
   intelligenceFilters: PerformanceIntelligenceFilterState;
@@ -1298,6 +1301,7 @@ export function AnalyticsWorkspace({
         <TabsContent value="intelligence" className="mt-4">
           <PerformanceIntelligencePanel
             data={intelligenceData}
+            patternDiscovery={patternDiscovery}
             filters={intelligenceFilters}
             activeAccountId={filters.accountId}
             accounts={accounts.map((a) => ({ id: a.id, username: a.username }))}

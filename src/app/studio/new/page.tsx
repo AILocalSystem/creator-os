@@ -23,13 +23,6 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
     ? await getStudioContentById(draftId, scope.scopedAccountIds)
     : null;
 
-  const prefillTopic = readSingleParam(searchParams.topic);
-  const prefillPillar = readSingleParam(searchParams.pillar);
-  const initialPrefill =
-    !existingDraft && (prefillTopic || prefillPillar)
-      ? { topic: prefillTopic, pillar: prefillPillar }
-      : undefined;
-
   const instagramAccounts = scope.scopedAccounts
     .filter((a) => a.platform === "instagram")
     .map((a) => ({
@@ -37,6 +30,27 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
       username: a.username,
       displayName: a.displayName,
     }));
+
+  const prefillTopic = readSingleParam(searchParams.topic);
+  const prefillPillar = readSingleParam(searchParams.pillar);
+  const prefillObjective = readSingleParam(searchParams.objective);
+  const rawPrefillAccountId = readSingleParam(searchParams.accountId);
+  const prefillAccountId =
+    rawPrefillAccountId &&
+    instagramAccounts.some((a) => a.id === rawPrefillAccountId)
+      ? rawPrefillAccountId
+      : undefined;
+
+  const initialPrefill =
+    !existingDraft &&
+    (prefillTopic || prefillPillar || prefillObjective || prefillAccountId)
+      ? {
+          topic: prefillTopic,
+          pillar: prefillPillar,
+          objective: prefillObjective,
+          accountId: prefillAccountId,
+        }
+      : undefined;
 
   return (
     <div className="flex flex-col gap-6 max-w-6xl">

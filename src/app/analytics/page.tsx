@@ -18,6 +18,7 @@ import {
   getPerformanceIntelligenceData,
   type PerformanceDateRange,
 } from "@/lib/intelligence/performance-intelligence";
+import { discoverContentPatterns } from "@/lib/intelligence/pattern-discovery";
 import { getPhase7ReadinessData } from "@/lib/intelligence/readiness";
 import { evaluateAccountInsightsHealth } from "@/lib/instagram/sync-status";
 
@@ -160,6 +161,10 @@ export default async function AnalyticsPage(props: {
     }),
   ]);
 
+  const patternDiscovery = discoverContentPatterns(intelligenceData, {
+    accountId: filters.accountId === "all" ? null : filters.accountId,
+  });
+
   const accounts: AnalyticsAccountOption[] = scope.scopedAccounts.map((a) => {
     const isDemo = isDemoAccount(a);
     const health = evaluateAccountInsightsHealth(
@@ -189,6 +194,7 @@ export default async function AnalyticsPage(props: {
         data={data}
         readiness={readiness}
         intelligenceData={intelligenceData}
+        patternDiscovery={patternDiscovery}
         accounts={accounts}
         filters={filters}
         intelligenceFilters={intelligenceFilters}

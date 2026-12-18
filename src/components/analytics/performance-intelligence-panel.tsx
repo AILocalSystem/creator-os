@@ -45,6 +45,7 @@ import {
   resolveMissingMetricLabel,
   SnapshotStatusBadge,
 } from "@/components/analytics/analytics-badges";
+import { WhatCanILearnPanel } from "@/components/analytics/what-can-i-learn-panel";
 import {
   CTA_TYPE_LABELS,
   EDITORIAL_FORMAT_LABELS,
@@ -53,6 +54,7 @@ import {
   type EditorialFormat,
   type HookPattern,
 } from "@/lib/intelligence/classification-constants";
+import type { ContentPatternDiscoveryResult } from "@/lib/intelligence/pattern-discovery";
 import type {
   ClassificationResolutionSource,
   PerformanceDateRange,
@@ -611,6 +613,7 @@ function DimensionStatTile({
 
 export function PerformanceIntelligencePanel({
   data,
+  patternDiscovery,
   filters,
   activeAccountId,
   accounts,
@@ -619,6 +622,7 @@ export function PerformanceIntelligencePanel({
   onNavigateToReadiness,
 }: {
   data: PerformanceIntelligenceData;
+  patternDiscovery: ContentPatternDiscoveryResult;
   filters: PerformanceIntelligenceFilterState;
   activeAccountId: string;
   accounts: Array<{ id: string; username: string }>;
@@ -743,6 +747,12 @@ export function PerformanceIntelligencePanel({
                   ? ` (${classificationCoverage.verifiedPct}%)`
                   : ""}
               </Badge>
+              <a
+                href="#what-can-i-learn"
+                className={buttonVariants({ size: "xs", variant: "ghost" })}
+              >
+                What Can I Learn?
+              </a>
               {onNavigateToReadiness && (
                 <Button
                   type="button"
@@ -1433,6 +1443,12 @@ export function PerformanceIntelligencePanel({
           </CardContent>
         </Card>
       </div>
+
+      {/* 3.5 What Can I Learn? (Phase 7C-1 & 7C-3) */}
+      <WhatCanILearnPanel
+        data={patternDiscovery}
+        onNavigateToReadiness={onNavigateToReadiness}
+      />
 
       {/* 4. Per-Reel / Per-Post Comparison View */}
       {sortedPosts.length === 0 ? (

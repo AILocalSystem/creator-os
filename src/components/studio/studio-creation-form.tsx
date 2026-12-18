@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, Info, Loader2, Save, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -50,14 +50,36 @@ export function StudioCreationForm({
 }: {
   scopedAccounts: ScopedInstagramAccountOption[];
   existingDraft: StudioContentItem | null;
-  initialPrefill?: { topic?: string; pillar?: string };
+  initialPrefill?: {
+    topic?: string;
+    pillar?: string;
+    objective?: string;
+    accountId?: string;
+  };
   missingRequestedDraft?: boolean;
 }) {
   const router = useRouter();
   const defaults = createDefaultStudioBrief(existingDraft?.brief);
 
+  const prefilledAccountId =
+    initialPrefill?.accountId &&
+    scopedAccounts.some((a) => a.id === initialPrefill.accountId)
+      ? initialPrefill.accountId
+      : undefined;
+
+  const hasPrefillValues = Boolean(
+    !existingDraft &&
+      (initialPrefill?.topic?.trim() ||
+        initialPrefill?.pillar?.trim() ||
+        initialPrefill?.objective?.trim() ||
+        prefilledAccountId)
+  );
+
   const [accountId, setAccountId] = useState<string>(
-    existingDraft?.accountId ?? scopedAccounts[0]?.id ?? ""
+    existingDraft?.accountId ??
+      prefilledAccountId ??
+      scopedAccounts[0]?.id ??
+      ""
   );
   const [topic, setTopic] = useState<string>(
     existingDraft?.topic ??
@@ -77,7 +99,11 @@ export function StudioCreationForm({
     existingDraft?.seriesOrCampaign ?? ""
   );
   const [audience, setAudience] = useState<string>(defaults.audience);
-  const [objective, setObjective] = useState<string>(defaults.objective);
+  const [objective, setObjective] = useState<string>(
+    existingDraft
+      ? defaults.objective
+      : initialPrefill?.objective?.trim().slice(0, 300) || defaults.objective
+  );
   const [language, setLanguage] = useState<StudioLanguage>(defaults.language);
   const [tone, setTone] = useState<StudioTone>(defaults.tone);
   const [durationPreset, setDurationPreset] = useState<StudioDurationPreset>(
@@ -383,6 +409,19 @@ export function StudioCreationForm({
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
+              {hasPrefillValues && (
+                <div
+                  role="note"
+                  className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  <Info className="size-4 shrink-0 mt-0.5 text-foreground/70" />
+                  <span>
+                    Idea &amp; creative brief pre-filled from your post
+                    learnings — review before generating or saving a draft.
+                  </span>
+                </div>
+              )}
+
               {!existingDraft && scopedAccounts.length > 1 && (
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-medium text-muted-foreground">

@@ -6,7 +6,11 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
 import { syncInstagram, disconnectInstagram, type SyncOutcome } from "@/app/accounts/actions";
-import type { ConnectionIssue, EffectiveAccountStatus } from "@/lib/instagram/sync-status";
+import type {
+  ConnectionIssue,
+  EffectiveAccountStatus,
+  InsightsReadinessIssue,
+} from "@/lib/instagram/sync-status";
 
 export interface SerializedSyncRun {
   id: string;
@@ -31,11 +35,15 @@ export interface SerializedInstagramAccount {
   hasToken: boolean;
   canSync: boolean;
   needsReconnect: boolean;
+  hasInsightsPermission: boolean;
+  canSyncInsights: boolean;
+  insightsIssue: InsightsReadinessIssue;
   tokenExpiresAt: string | null;
   daysUntilExpiry: number | null;
   unanalyzedCount: number;
   lastSyncRun: SerializedSyncRun | null;
   lastAnalysisRun: SerializedSyncRun | null;
+  lastInsightsRun: SerializedSyncRun | null;
 }
 
 const STATUS_BADGE_CONFIG: Record<
@@ -149,7 +157,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
 
   return (
     <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2">
+      <CardHeader className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex flex-col">
           <div className="flex items-center gap-2">
             <CardTitle>@{account.username}</CardTitle>
@@ -163,11 +171,30 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
             <span className="text-xs text-muted-foreground">{account.displayName}</span>
           )}
         </div>
-        {!account.isDemo && (
-          <Badge variant={badge.variant} className={badge.className}>
-            {badge.label}
-          </Badge>
-        )}
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {!account.isDemo && (
+            <Badge variant={badge.variant} className={badge.className}>
+              {badge.label}
+            </Badge>
+          )}
+          {!account.isDemo && (
+            account.hasInsightsPermission ? (
+              <Badge
+                variant="outline"
+                className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+              >
+                Insights Enabled
+              </Badge>
+            ) : (
+              <Badge
+                variant="outline"
+                className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300 max-w-full whitespace-normal text-left h-auto py-0.5"
+              >
+                Insights Permission Missing — Reconnect Instagram
+              </Badge>
+            )
+          )}
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="text-sm text-muted-foreground flex flex-col gap-0.5">
@@ -180,7 +207,13 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
 
         {renderStatusNotice(account)}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+        {!account.isDemo && !account.hasInsightsPermission && account.effectiveStatus === "connected" && (
+          <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
+            Instagram Insights scope (<code className="font-mono">instagram_business_manage_insights</code>) is not granted yet. Reconnect Instagram to fetch live views, reach, shares, saves, and watch time.
+          </div>
+        )}
+
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">Last sync</span>
@@ -242,6 +275,41 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               </span>
             )}
           </div>
+
+          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-medium text-foreground">Last Insights</span>
+              {account.lastInsightsRun ? renderSyncRunBadge(account.lastInsightsRun.status) : null}
+            </div>
+            {account.lastInsightsRun ? (
+              <>
+                <span className="text-muted-foreground">
+                  {formatUtcTimestamp(
+                    account.lastInsightsRun.finishedAt ?? account.lastInsightsRun.startedAt
+                  )}
+                </span>
+                <span className="text-muted-foreground">
+                  {account.lastInsightsRun.syncType === "insights_account"
+                    ? `${account.lastInsightsRun.objectsFetched} account day(s)`
+                    : `${account.lastInsightsRun.objectsFetched} post(s)`}
+                </span>
+                {account.lastInsightsRun.status === "error" &&
+                  account.lastInsightsRun.errorMessage && (
+                    <span className="text-destructive">
+                      {account.lastInsightsRun.errorMessage}
+                    </span>
+                  )}
+              </>
+            ) : (
+              <span className="text-muted-foreground">
+                {account.isDemo
+                  ? "Seeded historical snapshots."
+                  : account.hasInsightsPermission
+                    ? "No Insights refresh run yet."
+                    : "Reconnect Instagram to enable."}
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
@@ -260,12 +328,14 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               initialUnanalyzedCount={account.unanalyzedCount}
             />
           )}
-          {account.needsReconnect && (
+          {(account.needsReconnect || (!account.isDemo && !account.hasInsightsPermission)) && (
             <a href="/api/instagram/connect">
               <Button
                 size="sm"
                 variant={
-                  account.effectiveStatus === "expired" || account.effectiveStatus === "disconnected"
+                  account.effectiveStatus === "expired" ||
+                  account.effectiveStatus === "disconnected" ||
+                  !account.hasInsightsPermission
                     ? "default"
                     : "outline"
                 }

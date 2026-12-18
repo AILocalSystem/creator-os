@@ -1,5 +1,6 @@
 import { CREATOR_NICHE } from "@/lib/ai/prompt";
 import type { AudienceDemand } from "@/lib/demand/compute-audience-demand";
+import type { PublishedPerformanceContext } from "@/lib/analytics/performance-context";
 
 // Reuses the same creator-niche fact the comment-analysis prompt uses
 // (src/lib/ai/prompt.ts, untouched) — one source of truth, not a copy.
@@ -46,7 +47,13 @@ Prefer a concrete, narrowly-scoped topic the creator could film a single Reel ab
 - A demand's content-worthiness comes from how many people are asking for something (comment count, unique people, content-shaped intents like resource/tutorial/use-case/topic requests, repeated follow-up questions) — not from businessRelevance alone.
 - Return between 3 and 5 recommendations when the given demands genuinely support that many distinct ideas under rules B and D above.
 - Do not invent weak or padded ideas just to reach 3. If the evidence only genuinely supports fewer than 3 distinct recommendations, return fewer.
-- Every recommendation must cite one or more of the given demand keys in sourceDemandKeys, using the keys exactly as given. Never invent a demand that was not provided, and never cite a key that is not in the list you were given.`;
+- Every recommendation must cite one or more of the given demand keys in sourceDemandKeys, using the keys exactly as given. Never invent a demand that was not provided, and never cite a key that is not in the list you were given.
+
+=== G. PAST PUBLISHED PERFORMANCE CONTEXT (when supplied) ===
+If a [PAST_PUBLISHED_PERFORMANCE] section is included, use it only as read-only background awareness alongside Audience Demands:
+- Never treat correlation as causation (do not claim a specific hook, phrasing, or format caused higher views or reach).
+- Never invent unpublished performance stats or cite metrics for posts/topics not explicitly listed in [PAST_PUBLISHED_PERFORMANCE].
+- Keep evidenceBasis strictly focused on what the cited Audience Demand data shows under rule C.`;
 }
 
 interface CandidateDemand
@@ -57,7 +64,11 @@ interface CandidateDemand
   representativeComments: AudienceDemand["representativeComments"];
 }
 
-export function buildRecommendationUserMessage(demands: CandidateDemand[], retryHint?: string): string {
+export function buildRecommendationUserMessage(
+  demands: CandidateDemand[],
+  retryHint?: string,
+  performanceContext?: PublishedPerformanceContext
+): string {
   const blocks = demands.map((d) => {
     const evidence = d.representativeComments
       .slice(0, 2)
@@ -77,9 +88,33 @@ export function buildRecommendationUserMessage(demands: CandidateDemand[], retry
     ].join("\n");
   });
 
+  const performanceSection =
+    performanceContext && performanceContext.linkedPostsWithMetricsCount >= 1
+      ? `[PAST_PUBLISHED_PERFORMANCE]\n${JSON.stringify({
+          linkedPostsWithMetricsCount: performanceContext.linkedPostsWithMetricsCount,
+          baseline: performanceContext.baseline,
+          byDemandKey: performanceContext.byDemandKey.slice(0, 5).map((d) => ({
+            demandKey: d.demandKey,
+            postCount: d.postCount,
+            avgViews: d.avgViews,
+            medianErByReach: d.medianErByReach,
+            medianSaveRateByReach: d.medianSaveRateByReach,
+            leadCount: d.leadCount,
+          })),
+          byPillar: performanceContext.byPillar.slice(0, 5).map((p) => ({
+            pillar: p.pillar,
+            postCount: p.postCount,
+            avgViews: p.avgViews,
+            medianErByReach: p.medianErByReach,
+            leadCount: p.leadCount,
+          })),
+        })}`
+      : "";
+
   return [
     `Audience demands (${demands.length}):`,
     blocks.join("\n\n"),
+    performanceSection,
     retryHint ? `\nYour previous output was invalid: ${retryHint}\nFix it and respond again.` : "",
   ]
     .filter(Boolean)

@@ -1,6 +1,7 @@
 import { logger } from "@/lib/logger";
 import { QuotaExceededError } from "@/lib/ai/provider";
 import { computeAudienceDemands, type AudienceDemand } from "@/lib/demand/compute-audience-demand";
+import { computePublishedPerformanceContext } from "@/lib/analytics/performance-context";
 import { recommendationSystemPrompt, buildRecommendationUserMessage } from "@/lib/recommendations/prompt";
 import { GeminiRecommendationsOutputSchema, type GeminiRecommendation } from "@/lib/recommendations/schema";
 import { getConfiguredRecommendationProvider, type RecommendationSynthesisProvider } from "@/lib/recommendations/provider";
@@ -127,6 +128,9 @@ export async function generateVideoRecommendations(
 
   const candidates = validDemands.slice(0, MAX_CANDIDATE_DEMANDS);
   const demandsByKey = new Map(candidates.map((d) => [d.key, d]));
+  const perfContext = await computePublishedPerformanceContext(accountId);
+  const boundedPerfContext =
+    perfContext.linkedPostsWithMetricsCount >= 1 ? perfContext : undefined;
 
   let lastError = "";
   for (let attempt = 0; attempt < 2; attempt++) {
@@ -134,7 +138,11 @@ export async function generateVideoRecommendations(
     try {
       raw = await provider.synthesizeRecommendations(
         recommendationSystemPrompt(),
-        buildRecommendationUserMessage(candidates, attempt > 0 ? lastError : undefined)
+        buildRecommendationUserMessage(
+          candidates,
+          attempt > 0 ? lastError : undefined,
+          boundedPerfContext
+        )
       );
     } catch (err) {
       if (err instanceof QuotaExceededError) {

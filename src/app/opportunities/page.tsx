@@ -1,8 +1,13 @@
+import Link from "next/link";
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
+import {
+  computePublishedPerformanceContext,
+  type PublishedPerformanceContext,
+} from "@/lib/analytics/performance-context";
 import { computeAudienceDemands, type AudienceDemand } from "@/lib/demand/compute-audience-demand";
 import { getAuthorDisplay } from "@/lib/display";
 import { RecommendationsPanel } from "@/app/opportunities/recommendations-panel";
@@ -46,10 +51,17 @@ export default async function OpportunitiesPage() {
   // per scoped Instagram account so a real account's demands can never
   // mix with demo/mock data.
   const demandsByAccount = await Promise.all(
-    instagramAccounts.map(async (account) => ({
-      account,
-      demands: await computeAudienceDemands(account.id),
-    }))
+    instagramAccounts.map(async (account) => {
+      const [demands, performanceContext] = await Promise.all([
+        computeAudienceDemands(account.id),
+        computePublishedPerformanceContext(account.id),
+      ]);
+      return {
+        account,
+        demands,
+        performanceContext,
+      };
+    })
   );
 
   return (
@@ -64,17 +76,20 @@ export default async function OpportunitiesPage() {
         {demandsByAccount.every(({ demands }) => demands.length === 0) && (
           <p className="text-sm text-muted-foreground">No audience demands yet — analyze comments in this view first.</p>
         )}
-        {demandsByAccount.map(
-          ({ account, demands }) =>
-            demands.length > 0 && (
-              <div key={account.id} className="flex flex-col gap-3">
-                <h2 className="text-sm font-medium text-muted-foreground">@{account.username}</h2>
-                {demands.map((demand) => (
-                  <AudienceDemandCard key={demand.key} demand={demand} />
-                ))}
-              </div>
-            )
-        )}
+        {demandsByAccount.map(({ account, demands, performanceContext }) => (
+          <div key={account.id} className="flex flex-col gap-3">
+            {(demands.length > 0 || performanceContext.linkedPostsWithMetricsCount > 0) && (
+              <h2 className="text-sm font-medium text-muted-foreground">@{account.username}</h2>
+            )}
+            <PublishedPerformanceContextPanel
+              username={account.username}
+              context={performanceContext}
+            />
+            {demands.map((demand) => (
+              <AudienceDemandCard key={demand.key} demand={demand} />
+            ))}
+          </div>
+        ))}
       </div>
 
       <div className="flex flex-col gap-6">
@@ -135,6 +150,137 @@ export default async function OpportunitiesPage() {
         })}
       </div>
     </div>
+  );
+}
+
+function formatMetricNum(value: number | null | undefined): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return new Intl.NumberFormat("en-US").format(Math.round(value));
+}
+
+function formatMetricPct(value: number | null | undefined, decimals = 1): string {
+  if (value === null || value === undefined || !Number.isFinite(value)) return "—";
+  return `${value.toFixed(decimals)}%`;
+}
+
+function PublishedPerformanceContextPanel({
+  username,
+  context,
+}: {
+  username: string;
+  context: PublishedPerformanceContext;
+}) {
+  const { baseline, byPillar, byDemandKey, linkedPostsWithMetricsCount } = context;
+
+  return (
+    <Card size="sm" className="bg-muted/20">
+      <CardContent className="pt-3 pb-3">
+        <details open={linkedPostsWithMetricsCount > 0}>
+          <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="font-semibold text-foreground">
+                Past Published Performance Context (Separate Signal)
+              </span>
+              <Badge variant="outline" className="font-mono">
+                @{username} · {linkedPostsWithMetricsCount} linked post
+                {linkedPostsWithMetricsCount === 1 ? "" : "s"}
+              </Badge>
+            </div>
+            <span className="text-[11px] text-muted-foreground">
+              Separate from Audience Demand scoring — views/reach do not override comment demand
+            </span>
+          </summary>
+
+          <div className="mt-3 flex flex-col gap-3 border-t pt-3 text-xs">
+            {linkedPostsWithMetricsCount === 0 ? (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-muted-foreground">
+                <span>
+                  No reconciled published posts with Insights snapshots yet for @{username}.
+                </span>
+                <Link
+                  href="/analytics?tab=reconcile"
+                  className="underline underline-offset-2 text-foreground"
+                >
+                  Reconcile Posts →
+                </Link>
+              </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  <div className="rounded-md border bg-background p-2">
+                    <div className="text-muted-foreground">Baseline Avg Views</div>
+                    <div className="font-mono font-semibold text-sm tabular-nums">
+                      {formatMetricNum(baseline.avgViews)}
+                    </div>
+                  </div>
+                  <div className="rounded-md border bg-background p-2">
+                    <div className="text-muted-foreground">Median ER (Reach)</div>
+                    <div className="font-mono font-semibold text-sm tabular-nums">
+                      {formatMetricPct(baseline.medianErByReach)}
+                    </div>
+                  </div>
+                  <div className="rounded-md border bg-background p-2">
+                    <div className="text-muted-foreground">Median Save Rate</div>
+                    <div className="font-mono font-semibold text-sm tabular-nums">
+                      {formatMetricPct(baseline.medianSaveRateByReach, 2)}
+                    </div>
+                  </div>
+                  <div className="rounded-md border bg-background p-2">
+                    <div className="text-muted-foreground">Attributed Leads</div>
+                    <div className="font-mono font-semibold text-sm tabular-nums">
+                      {baseline.totalAttributedLeads}
+                    </div>
+                  </div>
+                </div>
+
+                {byPillar.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="font-medium text-muted-foreground">
+                      Top Published Pillars
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {byPillar.slice(0, 4).map((p) => (
+                        <Badge
+                          key={p.pillar}
+                          variant="secondary"
+                          className="font-normal max-w-full whitespace-normal text-left h-auto py-1"
+                        >
+                          {p.pillar}: {p.postCount} post{p.postCount === 1 ? "" : "s"} ·{" "}
+                          {formatMetricNum(p.avgViews)} avg views ·{" "}
+                          {formatMetricPct(p.medianErByReach)} ER · {p.leadCount} lead
+                          {p.leadCount === 1 ? "" : "s"}
+                        </Badge>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {byDemandKey.length > 0 && (
+                  <div className="flex flex-col gap-1.5">
+                    <div className="font-medium text-muted-foreground">
+                      Demand Topics Already Published
+                    </div>
+                    <div className="flex flex-col gap-1.5">
+                      {byDemandKey.slice(0, 5).map((d) => (
+                        <div
+                          key={d.demandKey}
+                          className="rounded-md border bg-background px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2"
+                        >
+                          <span className="font-mono text-[11px] font-medium text-foreground">
+                            {d.demandKey}
+                          </span>
+                          <span className="text-muted-foreground">{d.summaryText}</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </>
+            )}
+          </div>
+        </details>
+      </CardContent>
+    </Card>
   );
 }
 

@@ -1,8 +1,19 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, ChevronDown, ChevronUp, Loader2, RefreshCw, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
+  ExternalLink,
+  Loader2,
+  RefreshCw,
+  Sparkles,
+} from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -49,6 +60,8 @@ import {
   type StudioLanguage,
   type StudioTone,
 } from "@/lib/studio/constants";
+import { formatZonedDateTime } from "@/lib/calendar/timezone";
+import type { LinkedMasterPostSummary } from "@/lib/analytics/queries";
 import type { PublishingAssets, StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
 
 interface DraftSectionForm {
@@ -114,9 +127,11 @@ function buildFormStateFromItem(item: StudioContentItem): DraftFormState {
 export function StudioEditorWorkspace({
   initialItem,
   accountUsername,
+  linkedPosts = [],
 }: {
   initialItem: StudioContentItem;
   accountUsername: string | null;
+  linkedPosts?: LinkedMasterPostSummary[];
 }) {
   const router = useRouter();
   const [savedItem, setSavedItem] = useState<StudioContentItem>(initialItem);
@@ -1023,8 +1038,113 @@ export function StudioEditorWorkspace({
           )}
         </div>
 
-        {/* Right 5 columns: Sticky Publishing Assets & Pinned Audience Evidence Tabs */}
-        <div className="lg:col-span-5 lg:sticky lg:top-6">
+        {/* Right 5 columns: Published Performance (if linked) + Sticky Publishing Assets & Pinned Audience Evidence Tabs */}
+        <div className="lg:col-span-5 lg:sticky lg:top-6 flex flex-col gap-4">
+          {linkedPosts.length > 0 && (
+            <Card size="sm">
+              <CardHeader className="gap-1">
+                <div className="flex items-center justify-between gap-2">
+                  <CardTitle className="text-sm flex items-center gap-1.5">
+                    <BarChart3 className="size-4" />
+                    <span>Published Instagram Performance</span>
+                  </CardTitle>
+                  <Badge variant="secondary" className="font-mono text-[11px]">
+                    {linkedPosts.length} post{linkedPosts.length === 1 ? "" : "s"}
+                  </Badge>
+                </div>
+                <CardDescription className="text-xs">
+                  Reconciled live post metrics &amp; comment-originated leads.
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-col gap-3">
+                {linkedPosts.map((post) => {
+                  const fmtInt = (v: number | null) =>
+                    v === null ? "—" : new Intl.NumberFormat("en-US").format(Math.round(v));
+                  const fmtEr = (v: number | null) =>
+                    v === null ? "—" : `${v.toFixed(1)}%`;
+                  let publishedLabel = "—";
+                  if (post.publishedAt) {
+                    try {
+                      publishedLabel = formatZonedDateTime(post.publishedAt, "Asia/Kolkata");
+                    } catch {
+                      publishedLabel = post.publishedAt.slice(0, 10);
+                    }
+                  }
+
+                  return (
+                    <div
+                      key={post.contentId}
+                      className="rounded-lg border bg-muted/20 p-3 text-xs flex flex-col gap-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-1.5">
+                        <Badge variant="outline" className="uppercase text-[10px]">
+                          {post.mediaProductType ?? post.contentType}
+                        </Badge>
+                        <span className="font-mono text-[11px] text-muted-foreground">
+                          {publishedLabel}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-3 gap-2">
+                        <div>
+                          <div className="text-muted-foreground">Views</div>
+                          <div className="font-mono font-semibold tabular-nums">
+                            {fmtInt(post.views)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Reach</div>
+                          <div className="font-mono font-semibold tabular-nums">
+                            {fmtInt(post.reach)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Saves</div>
+                          <div className="font-mono font-semibold tabular-nums">
+                            {fmtInt(post.saves)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">ER (Reach)</div>
+                          <div className="font-mono font-semibold tabular-nums">
+                            {fmtEr(post.engagementRateByReach)}
+                          </div>
+                        </div>
+                        <div>
+                          <div className="text-muted-foreground">Leads</div>
+                          <div className="font-mono font-semibold tabular-nums">
+                            {post.leadCount}
+                          </div>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t">
+                        {post.url ? (
+                          <a
+                            href={post.url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground underline underline-offset-2"
+                          >
+                            Instagram
+                            <ExternalLink className="size-3" />
+                          </a>
+                        ) : (
+                          <span />
+                        )}
+                        <Link href={`/analytics/${post.contentId}`}>
+                          <Button type="button" size="xs" variant="outline">
+                            Open Full Analytics →
+                          </Button>
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </CardContent>
+            </Card>
+          )}
+
           <Tabs value={activeRightTab} onValueChange={setActiveRightTab}>
             <TabsList className="w-full">
               <TabsTrigger value="assets" className="flex-1">

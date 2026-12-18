@@ -3,7 +3,7 @@
 import { useState, type ComponentType } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, Menu, X } from "lucide-react";
+import { BarChart3, CalendarDays, Menu, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface NavLinkItem {
@@ -21,6 +21,7 @@ const LINKS: NavLinkItem[] = [
   { href: "/opportunities", label: "Opportunities" },
   { href: "/studio", label: "Content Studio" },
   { href: "/studio/calendar", label: "Calendar", icon: CalendarDays },
+  { href: "/analytics", label: "Analytics", icon: BarChart3 },
   { href: "/content", label: "Content" },
   { href: "/comments", label: "Comments" },
   { href: "/leads", label: "Leads" },

@@ -17,11 +17,16 @@ const envSchema = z.object({
   GEMINI_MODEL: z.string().min(1).default("gemini-3.5-flash-lite"),
   INSTAGRAM_APP_ID: z.string().optional(),
   INSTAGRAM_APP_SECRET: z.string().optional(),
-  // Verified current (Sept 2026): Instagram API with Instagram Login, minimum
-  // scopes for reading content+comments (no publish, no messaging — spec §1/§16
-  // of the Instagram phase). graph.instagram.com's latest stable version.
+  // Verified current (Dec 2026): Instagram API with Instagram Login, scopes
+  // for reading content, comments, and insights (no publish, no messaging).
+  // graph.instagram.com's latest stable version.
   INSTAGRAM_API_VERSION: z.string().min(1).default("v26.0"),
-  INSTAGRAM_SCOPES: z.string().min(1).default("instagram_business_basic,instagram_business_manage_comments"),
+  INSTAGRAM_SCOPES: z
+    .string()
+    .min(1)
+    .default(
+      "instagram_business_basic,instagram_business_manage_comments,instagram_business_manage_insights"
+    ),
   INSTAGRAM_INITIAL_CONTENT_LIMIT: z.coerce.number().int().positive().default(10),
   INSTAGRAM_INITIAL_COMMENTS_LIMIT: z.coerce.number().int().positive().default(50),
   APP_BASE_URL: z.string().min(1).default("http://localhost:3000"),

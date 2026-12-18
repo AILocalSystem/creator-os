@@ -1,5 +1,6 @@
 export const EXPIRING_SOON_DAYS = 7;
 export const EXPIRING_SOON_WINDOW_MS = EXPIRING_SOON_DAYS * 24 * 60 * 60 * 1000;
+export const INSTAGRAM_INSIGHTS_SCOPE = "instagram_business_manage_insights";
 
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 
@@ -147,8 +148,8 @@ export function evaluateAccountConnectionHealth(
     };
   }
 
-  return {
-    effectiveStatus: "connected",
+  const health = {
+    effectiveStatus: "connected" as const,
     issue: null,
     hasToken: true,
     isExpired: false,
@@ -157,6 +158,58 @@ export function evaluateAccountConnectionHealth(
     needsReconnect: false,
     tokenExpiresAt: expiresAt,
     daysUntilExpiry,
+  };
+  return health;
+}
+
+/**
+ * Checks whether an Account's comma-separated `scopes` string explicitly
+ * includes `instagram_business_manage_insights` (trimmed, case-insensitive).
+ */
+export function hasInsightsPermission(scopes: string | null | undefined): boolean {
+  if (!scopes) return false;
+  return scopes
+    .split(",")
+    .map((token) => token.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(INSTAGRAM_INSIGHTS_SCOPE);
+}
+
+export type InsightsReadinessIssue = ConnectionIssue | "missing_insights_scope";
+
+export interface AccountInsightsHealth extends AccountConnectionHealth {
+  hasInsightsPermission: boolean;
+  canSyncInsights: boolean;
+  insightsIssue: InsightsReadinessIssue;
+}
+
+export interface AccountInsightsInput extends AccountConnectionInput {
+  scopes?: string | null;
+}
+
+/**
+ * Combines token/connection health with `instagram_business_manage_insights`
+ * scope verification so Insights sync pre-flight can surface permission_missing
+ * cleanly without marking valid tokens as expired.
+ */
+export function evaluateAccountInsightsHealth(
+  account: AccountInsightsInput,
+  now: Date = new Date()
+): AccountInsightsHealth {
+  const base = evaluateAccountConnectionHealth(account, now);
+  const granted = hasInsightsPermission(account.scopes);
+  const canSyncInsights = base.canSync && granted;
+  const insightsIssue: InsightsReadinessIssue = !base.canSync
+    ? base.issue
+    : !granted
+      ? "missing_insights_scope"
+      : null;
+
+  return {
+    ...base,
+    hasInsightsPermission: granted,
+    canSyncInsights,
+    insightsIssue,
   };
 }
 

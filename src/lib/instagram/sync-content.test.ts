@@ -57,17 +57,40 @@ test("syncs new content and is idempotent on re-sync (no duplicates)", async () 
   }
 });
 
-test("re-sync updates caption without creating a second row", async () => {
+test("re-sync updates caption and mediaProductType without creating a second row or clearing masterContentId", async () => {
   const account = await createAccount();
   try {
-    await syncInstagramContent(account.id, new FakeProvider([{ platformContentId: "media-1", contentType: "reel", caption: "v1" }]) as never);
-    await syncInstagramContent(account.id, new FakeProvider([{ platformContentId: "media-1", contentType: "reel", caption: "v2" }]) as never);
+    const master = await db.masterContent.create({
+      data: { accountId: account.id, title: "Linked Studio Draft", status: "published" },
+    });
+    await syncInstagramContent(
+      account.id,
+      new FakeProvider([{ platformContentId: "media-1", contentType: "reel", mediaProductType: "REELS", caption: "v1" }]) as never
+    );
+    await db.content.update({
+      where: {
+        platform_accountId_platformContentId: {
+          platform: "instagram",
+          accountId: account.id,
+          platformContentId: "media-1",
+        },
+      },
+      data: { masterContentId: master.id },
+    });
+
+    await syncInstagramContent(
+      account.id,
+      new FakeProvider([{ platformContentId: "media-1", contentType: "reel", mediaProductType: "REELS", caption: "v2" }]) as never
+    );
 
     const rows = await db.content.findMany({ where: { accountId: account.id } });
     assert.equal(rows.length, 1);
     assert.equal(rows[0].caption, "v2");
+    assert.equal(rows[0].mediaProductType, "REELS");
+    assert.equal(rows[0].masterContentId, master.id);
   } finally {
     await db.content.deleteMany({ where: { accountId: account.id } });
+    await db.masterContent.deleteMany({ where: { accountId: account.id } });
     await db.account.delete({ where: { id: account.id } });
   }
 });

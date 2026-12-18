@@ -55,6 +55,10 @@ import {
   resolveMissingMetricLabel,
 } from "@/components/analytics/analytics-badges";
 import { AttributionInsightsPanel } from "@/components/analytics/attribution-insights-panel";
+import {
+  PerformanceIntelligencePanel,
+  type PerformanceIntelligenceFilterState,
+} from "@/components/analytics/performance-intelligence-panel";
 import { PerformanceTrendChart } from "@/components/analytics/performance-trend-chart";
 import { ReadinessClassificationPanel } from "@/components/analytics/readiness-classification-panel";
 import { ReconcileContentDialog } from "@/components/analytics/reconcile-content-dialog";
@@ -67,6 +71,7 @@ import type {
   ContentPerformanceRow,
 } from "@/lib/analytics/queries";
 import type { InsightsSyncOutcome } from "@/lib/analytics/sync-insights";
+import type { PerformanceIntelligenceData } from "@/lib/intelligence/performance-intelligence";
 import type { Phase7ReadinessWorkspaceData } from "@/lib/intelligence/readiness";
 
 export type AnalyticsTabKey =
@@ -74,7 +79,8 @@ export type AnalyticsTabKey =
   | "content"
   | "attribution"
   | "reconcile"
-  | "readiness";
+  | "readiness"
+  | "intelligence";
 type ContentSortKey = "newest" | "views" | "reach" | "saves" | "er" | "leads";
 
 export interface AnalyticsAccountOption {
@@ -181,13 +187,17 @@ function renderRefreshOutcomeNotice(outcome: InsightsSyncOutcome) {
 export function AnalyticsWorkspace({
   data,
   readiness,
+  intelligenceData,
   accounts,
   filters,
+  intelligenceFilters,
 }: {
   data: AnalyticsWorkspaceData;
   readiness: Phase7ReadinessWorkspaceData;
+  intelligenceData: PerformanceIntelligenceData;
   accounts: AnalyticsAccountOption[];
   filters: AnalyticsFilterState;
+  intelligenceFilters: PerformanceIntelligenceFilterState;
 }) {
   const router = useRouter();
   const pathname = usePathname();
@@ -231,22 +241,52 @@ export function AnalyticsWorkspace({
   );
   const latestAnyRun = data.latestSyncRuns[0] ?? null;
 
-  function updateSearchParams(patch: Partial<AnalyticsFilterState>) {
-    const next: AnalyticsFilterState = { ...filters, ...patch };
+  function pushUrlParams(
+    nextFilters: AnalyticsFilterState,
+    nextIntelFilters: PerformanceIntelligenceFilterState
+  ) {
     const params = new URLSearchParams();
-    if (next.tab !== "overview") params.set("tab", next.tab);
-    if (next.range !== "30d") params.set("range", next.range);
-    if (next.format && next.format !== "all") params.set("format", next.format);
-    if (next.pillar && next.pillar !== "all") params.set("pillar", next.pillar);
-    if (next.linkStatus && next.linkStatus !== "all") params.set("link", next.linkStatus);
-    if (next.performanceTier && next.performanceTier !== "all") {
-      params.set("tier", next.performanceTier);
+    if (nextFilters.tab !== "overview") params.set("tab", nextFilters.tab);
+    if (nextFilters.range !== "30d") params.set("range", nextFilters.range);
+    if (nextFilters.format && nextFilters.format !== "all") {
+      params.set("format", nextFilters.format);
     }
-    if (next.accountId && next.accountId !== "all") {
-      params.set("accountId", next.accountId);
+    if (nextFilters.pillar && nextFilters.pillar !== "all") {
+      params.set("pillar", nextFilters.pillar);
+    }
+    if (nextFilters.linkStatus && nextFilters.linkStatus !== "all") {
+      params.set("link", nextFilters.linkStatus);
+    }
+    if (nextFilters.performanceTier && nextFilters.performanceTier !== "all") {
+      params.set("tier", nextFilters.performanceTier);
+    }
+    if (nextFilters.accountId && nextFilters.accountId !== "all") {
+      params.set("accountId", nextFilters.accountId);
+    }
+    if (nextIntelFilters.intelRange && nextIntelFilters.intelRange !== "all") {
+      params.set("intelRange", nextIntelFilters.intelRange);
+    }
+    if (nextIntelFilters.vPillar && nextIntelFilters.vPillar !== "all") {
+      params.set("vPillar", nextIntelFilters.vPillar);
+    }
+    if (nextIntelFilters.vFormat && nextIntelFilters.vFormat !== "all") {
+      params.set("vFormat", nextIntelFilters.vFormat);
+    }
+    if (nextIntelFilters.vLanguage && nextIntelFilters.vLanguage !== "all") {
+      params.set("vLanguage", nextIntelFilters.vLanguage);
     }
     const qs = params.toString();
     router.push(qs ? `${pathname}?${qs}` : pathname);
+  }
+
+  function updateSearchParams(patch: Partial<AnalyticsFilterState>) {
+    pushUrlParams({ ...filters, ...patch }, intelligenceFilters);
+  }
+
+  function updateIntelligenceSearchParams(
+    patch: Partial<PerformanceIntelligenceFilterState>
+  ) {
+    pushUrlParams(filters, { ...intelligenceFilters, ...patch });
   }
 
   async function handleRefreshAccount() {
@@ -642,7 +682,7 @@ export function AnalyticsWorkspace({
         </div>
       </div>
 
-      {/* 5 Sub-Tabs */}
+      {/* 6 Sub-Tabs */}
       <Tabs
         value={filters.tab}
         onValueChange={(v) => {
@@ -672,6 +712,9 @@ export function AnalyticsWorkspace({
                   {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts}
                 </Badge>
               ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="intelligence">
+              Performance Intelligence
             </TabsTrigger>
           </TabsList>
         </div>
@@ -1248,6 +1291,28 @@ export function AnalyticsWorkspace({
             readiness={readiness}
             targetAccount={targetRefreshAccount}
             isDemoWorkspace={isDemoWorkspace}
+          />
+        </TabsContent>
+
+        {/* Tab 6 — Phase 7B Multi-Dimensional Performance Intelligence */}
+        <TabsContent value="intelligence" className="mt-4">
+          <PerformanceIntelligencePanel
+            data={intelligenceData}
+            filters={intelligenceFilters}
+            activeAccountId={filters.accountId}
+            accounts={accounts.map((a) => ({ id: a.id, username: a.username }))}
+            onFiltersChange={updateIntelligenceSearchParams}
+            onResetFilters={() =>
+              updateIntelligenceSearchParams({
+                intelRange: "all",
+                vPillar: "all",
+                vFormat: "all",
+                vLanguage: "all",
+              })
+            }
+            onNavigateToReadiness={() =>
+              updateSearchParams({ tab: "readiness" })
+            }
           />
         </TabsContent>
       </Tabs>

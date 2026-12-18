@@ -5,6 +5,7 @@ import {
   type AnalyticsFilterState,
   type AnalyticsTabKey,
 } from "@/components/analytics/analytics-workspace";
+import type { PerformanceIntelligenceFilterState } from "@/components/analytics/performance-intelligence-panel";
 import { isDemoAccount } from "@/lib/accounts/account-mode";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
 import {
@@ -13,50 +14,83 @@ import {
   type AnalyticsLinkFilter,
   type AnalyticsTierFilter,
 } from "@/lib/analytics/queries";
+import {
+  getPerformanceIntelligenceData,
+  type PerformanceDateRange,
+} from "@/lib/intelligence/performance-intelligence";
 import { getPhase7ReadinessData } from "@/lib/intelligence/readiness";
 import { evaluateAccountInsightsHealth } from "@/lib/instagram/sync-status";
 
 export const dynamic = "force-dynamic";
 
+function readSingleParam(
+  value: string | string[] | undefined
+): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
+}
+
 function parseTab(value: string | string[] | undefined): AnalyticsTabKey {
+  const raw = readSingleParam(value);
   if (
-    value === "content" ||
-    value === "attribution" ||
-    value === "reconcile" ||
-    value === "readiness"
+    raw === "content" ||
+    raw === "attribution" ||
+    raw === "reconcile" ||
+    raw === "readiness" ||
+    raw === "intelligence"
   ) {
-    return value;
+    return raw;
   }
   return "overview";
 }
 
 function parseRange(value: string | string[] | undefined): AnalyticsDateRange {
-  if (value === "7d" || value === "30d" || value === "90d" || value === "all") {
-    return value;
+  const raw = readSingleParam(value);
+  if (raw === "7d" || raw === "30d" || raw === "90d" || raw === "all") {
+    return raw;
   }
   return "30d";
 }
 
+function parseIntelRange(
+  value: string | string[] | undefined
+): PerformanceDateRange {
+  const raw = readSingleParam(value);
+  if (raw === "7d" || raw === "30d" || raw === "90d" || raw === "all") {
+    return raw;
+  }
+  return "all";
+}
+
+function parseFilterString(
+  value: string | string[] | undefined,
+  fallback = "all"
+): string {
+  const raw = readSingleParam(value);
+  return typeof raw === "string" && raw.trim() ? raw.trim() : fallback;
+}
+
 function parseLinkFilter(value: string | string[] | undefined): AnalyticsLinkFilter {
+  const raw = readSingleParam(value);
   if (
-    value === "linked" ||
-    value === "unlinked" ||
-    value === "standalone" ||
-    value === "all"
+    raw === "linked" ||
+    raw === "unlinked" ||
+    raw === "standalone" ||
+    raw === "all"
   ) {
-    return value;
+    return raw;
   }
   return "all";
 }
 
 function parseTierFilter(value: string | string[] | undefined): AnalyticsTierFilter {
+  const raw = readSingleParam(value);
   if (
-    value === "outperforming" ||
-    value === "baseline" ||
-    value === "underperforming" ||
-    value === "all"
+    raw === "outperforming" ||
+    raw === "baseline" ||
+    raw === "underperforming" ||
+    raw === "all"
   ) {
-    return value;
+    return raw;
   }
   return "all";
 }
@@ -72,27 +106,25 @@ export default async function AnalyticsPage(props: {
   const filters: AnalyticsFilterState = {
     tab: parseTab(searchParams.tab),
     range: parseRange(searchParams.range),
-    format:
-      typeof searchParams.format === "string" && searchParams.format.trim()
-        ? searchParams.format.trim()
-        : "all",
-    pillar:
-      typeof searchParams.pillar === "string" && searchParams.pillar.trim()
-        ? searchParams.pillar.trim()
-        : "all",
+    format: parseFilterString(searchParams.format),
+    pillar: parseFilterString(searchParams.pillar),
     linkStatus: parseLinkFilter(searchParams.link),
     performanceTier: parseTierFilter(searchParams.tier),
-    accountId:
-      typeof searchParams.accountId === "string" && searchParams.accountId.trim()
-        ? searchParams.accountId.trim()
-        : "all",
+    accountId: parseFilterString(searchParams.accountId),
+  };
+
+  const intelligenceFilters: PerformanceIntelligenceFilterState = {
+    intelRange: parseIntelRange(searchParams.intelRange),
+    vPillar: parseFilterString(searchParams.vPillar),
+    vFormat: parseFilterString(searchParams.vFormat),
+    vLanguage: parseFilterString(searchParams.vLanguage),
   };
 
   const now = new Date();
   const usernameMap = new Map(
     scope.scopedAccounts.map((a) => [a.id, a.username])
   );
-  const [data, readiness] = await Promise.all([
+  const [data, readiness, intelligenceData] = await Promise.all([
     getAnalyticsWorkspaceData(scope.scopedAccounts, {
       range: filters.range,
       format: filters.format === "all" ? null : filters.format,
@@ -109,6 +141,23 @@ export default async function AnalyticsPage(props: {
         : scope.scopedAccountIds,
       usernameMap
     ),
+    getPerformanceIntelligenceData(scope.scopedAccounts, {
+      range: intelligenceFilters.intelRange,
+      accountId: filters.accountId === "all" ? null : filters.accountId,
+      verifiedPillar:
+        intelligenceFilters.vPillar === "all"
+          ? null
+          : intelligenceFilters.vPillar,
+      verifiedFormat:
+        intelligenceFilters.vFormat === "all"
+          ? null
+          : intelligenceFilters.vFormat,
+      verifiedLanguage:
+        intelligenceFilters.vLanguage === "all"
+          ? null
+          : intelligenceFilters.vLanguage,
+      now,
+    }),
   ]);
 
   const accounts: AnalyticsAccountOption[] = scope.scopedAccounts.map((a) => {
@@ -139,8 +188,10 @@ export default async function AnalyticsPage(props: {
       <AnalyticsWorkspace
         data={data}
         readiness={readiness}
+        intelligenceData={intelligenceData}
         accounts={accounts}
         filters={filters}
+        intelligenceFilters={intelligenceFilters}
       />
     </div>
   );

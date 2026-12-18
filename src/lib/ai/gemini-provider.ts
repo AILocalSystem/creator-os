@@ -72,11 +72,30 @@ const RECOMMENDATION_JSON_SCHEMA = {
     type: "object",
     properties: {
       topic: { type: "string" },
+      mainTopic: nullableString,
+      whyRelevant: nullableString,
+      suggestedVideoStyle: {
+        anyOf: [{ type: "string", enum: [...EDITORIAL_FORMATS] }, { type: "null" }],
+      },
+      citedPerformanceTopic: nullableString,
       evidenceBasis: { type: "string" },
       whyAudienceWantsIt: { type: "string" },
       underlyingProblem: { type: "string" },
       suggestedAngle: { type: "string" },
       suggestedHook: { type: "string" },
+      experiment: {
+        anyOf: [
+          {
+            type: "object",
+            properties: {
+              whatToChangeOrTest: { type: "string" },
+              whatToObserve: { type: "string" },
+            },
+            required: ["whatToChangeOrTest", "whatToObserve"],
+          },
+          { type: "null" },
+        ],
+      },
       sourceDemandKeys: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5 },
     },
     required: ["topic", "evidenceBasis", "whyAudienceWantsIt", "underlyingProblem", "suggestedAngle", "suggestedHook", "sourceDemandKeys"],

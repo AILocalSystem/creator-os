@@ -150,7 +150,19 @@ export function toStudioContentItem(row: MasterContent): StudioContentItem {
 }
 
 function buildCoreIdeaFromRecommendation(context: SourceRecommendationContext): string | null {
+  const experimentParts = context.experiment
+    ? [
+        context.experiment.whatToChangeOrTest.trim()
+          ? `Experiment to test: ${context.experiment.whatToChangeOrTest.trim()}`
+          : null,
+        context.experiment.whatToObserve.trim()
+          ? `What to observe: ${context.experiment.whatToObserve.trim()}`
+          : null,
+      ]
+    : [];
+
   const parts = [
+    context.whyRelevant?.trim() ? `Why relevant: ${context.whyRelevant.trim()}` : null,
     context.suggestedAngle?.trim() ? `Angle: ${context.suggestedAngle.trim()}` : null,
     context.underlyingProblem?.trim()
       ? `Underlying problem: ${context.underlyingProblem.trim()}`
@@ -161,6 +173,7 @@ function buildCoreIdeaFromRecommendation(context: SourceRecommendationContext): 
     context.evidenceBasis?.trim()
       ? `Evidence basis: ${context.evidenceBasis.trim()}`
       : null,
+    ...experimentParts,
   ].filter((part): part is string => Boolean(part));
 
   return parts.length > 0 ? parts.join("\n\n") : null;
@@ -202,16 +215,22 @@ export async function createRecommendationIdeaDraft(
     })
   );
 
+  const resolvedFormat: PlannerContentFormat =
+    parsedContext.suggestedVideoStyle &&
+    (PLANNER_CONTENT_FORMATS as readonly string[]).includes(parsedContext.suggestedVideoStyle)
+      ? (parsedContext.suggestedVideoStyle as PlannerContentFormat)
+      : brief.format;
+
   const created = await db.masterContent.create({
     data: {
       accountId,
       title: contextInput.title?.trim() || parsedContext.topic,
       topic: parsedContext.topic,
-      contentPillar: contextInput.contentPillar?.trim() || null,
+      contentPillar: contextInput.contentPillar?.trim() || parsedContext.mainTopic?.trim() || null,
       hook: parsedContext.suggestedHook?.trim() || null,
       coreIdea: buildCoreIdeaFromRecommendation(parsedContext),
       status: "idea",
-      format: brief.format,
+      format: resolvedFormat,
       sourceKind: "recommendation",
       sourceContextJson: JSON.stringify(parsedContext),
       briefJson: JSON.stringify(brief),

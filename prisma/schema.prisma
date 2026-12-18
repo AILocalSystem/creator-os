@@ -37,6 +37,7 @@ model Account {
   accountSnapshots       AccountAnalyticsSnapshot[]
   accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
   contentClassifications ContentClassification[]
+  recommendations        ContentRecommendation[]
 
   @@unique([platform, platformAccountId])
 }
@@ -67,8 +68,9 @@ model MasterContent {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  account Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  content Content[]
+  account         Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  content         Content[]
+  recommendations ContentRecommendation[]
 
   @@index([accountId, status])
   @@index([accountId, updatedAt])
@@ -479,6 +481,47 @@ model ContentClassification {
 
   @@index([accountId, updatedAt])
   @@index([accountId, pillar])
+}
+
+model ContentRecommendation {
+  id                      String    @id @default(cuid())
+  accountId               String
+  batchId                 String
+  status                  String    @default("active") // "active" | "saved" | "dismissed" | "archived"
+  topic                   String
+  mainTopic               String?
+  suggestedAngle          String
+  suggestedHook           String
+  suggestedVideoStyle     String?
+  whyRelevant             String
+  evidenceBasis           String
+  whyAudienceWantsIt      String
+  underlyingProblem       String
+  demandStrength          Int       @default(0)
+  businessRelevance       Int       @default(0)
+  sourceDemandKeysJson    String // JSON string[]
+  demandEvidenceJson      String // JSON array
+  performanceEvidenceJson String? // JSON summary of 7B/7C performance
+  businessEvidenceJson    String? // JSON summary of attributed enquiry evidence
+  experimentJson          String? // JSON experiment details
+  confidenceLevel         String    @default("limited") // "strong" | "moderate" | "limited"
+  limitationsNote         String?
+  signatureKey            String
+  modelProvider           String?
+  modelName               String?
+  savedMasterContentId    String?
+  savedAt                 DateTime?
+  dismissedAt             DateTime?
+  reviewedAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  account            Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  savedMasterContent MasterContent? @relation(fields: [savedMasterContentId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, status, createdAt])
+  @@index([accountId, signatureKey])
+  @@index([accountId, batchId])
 }
 
 model Automation {

@@ -187,6 +187,9 @@ test("generateVideoRecommendations injects [PAST_PUBLISHED_PERFORMANCE] only whe
     const resWithoutPerf = await generateVideoRecommendations(fixture.account.id, providerNoPerf);
     assert.equal(providerNoPerf.calls[0].userMessage.includes("[PAST_PUBLISHED_PERFORMANCE]"), false);
 
+    // Clear batch 1 persisted recommendations so batch 2 compares the exact same scripted topic across performance vs no-performance inputs
+    await db.contentRecommendation.deleteMany({ where: { accountId: fixture.account.id } });
+
     // 2. Link a post with verified metrics -> includes [PAST_PUBLISHED_PERFORMANCE] while demandStrength stays identical
     const master = await db.masterContent.create({
       data: {
@@ -220,6 +223,7 @@ test("generateVideoRecommendations injects [PAST_PUBLISHED_PERFORMANCE] only whe
       resWithoutPerf.recommendations[0].demandStrength
     );
   } finally {
+    await db.contentRecommendation.deleteMany({ where: { accountId: fixture.account.id } });
     await db.analyticsSnapshot.deleteMany({ where: { contentId: fixture.content.id } });
     await db.commentAnalysis.deleteMany({ where: { interaction: { accountId: fixture.account.id } } });
     await db.interaction.deleteMany({ where: { accountId: fixture.account.id } });

@@ -42,6 +42,64 @@ export const SourceDemandEvidenceSchema = z.object({
   representativeComments: z.array(SourceRepresentativeCommentSchema).default([]),
 });
 
+export const RecommendationConfidenceLevelSchema = z.enum(["strong", "moderate", "limited"]);
+
+export type RecommendationConfidenceLevel = z.infer<typeof RecommendationConfidenceLevelSchema>;
+
+export const RecommendationSupportingPostSchema = z.object({
+  id: z.string().min(1),
+  snippet: z.string(),
+  views: z.number().nullable(),
+  saveRateByReach: z.number().nullable(),
+  attributedLeadCount: z.number().int().min(0),
+});
+
+export const RecommendationPerformanceEvidenceSchema = z.object({
+  hasVerifiedData: z.boolean(),
+  availability: z.enum(["sufficient", "early", "limited"]),
+  matchedMainTopic: z.string().nullable(),
+  matchedPostCount: z.number().int().min(0),
+  accountBaselinePosts: z.number().int().min(0),
+  medianViews: z.number().nullable(),
+  medianReach: z.number().nullable(),
+  medianEngagementRateByReach: z.number().nullable(),
+  medianSaveRateByReach: z.number().nullable(),
+  usualMedianViews: z.number().nullable(),
+  usualMedianSaveRateByReach: z.number().nullable(),
+  outlierWarning: z.string().nullable(),
+  supportingPosts: z.array(RecommendationSupportingPostSchema).default([]),
+  summaryText: z.string(),
+});
+
+export type RecommendationPerformanceEvidence = z.infer<
+  typeof RecommendationPerformanceEvidenceSchema
+>;
+
+export const RecommendationBusinessEvidenceSchema = z.object({
+  matchedTopicEnquiries: z.number().int().min(0),
+  matchedTopicPostsWithEnquiries: z.number().int().min(0),
+  matchedTopicHighIntentEnquiries: z.number().int().min(0),
+  accountTotalEnquiries: z.number().int().min(0),
+  demandBusinessRelevance: z.number().min(0),
+  summaryText: z.string(),
+});
+
+export type RecommendationBusinessEvidence = z.infer<
+  typeof RecommendationBusinessEvidenceSchema
+>;
+
+export const RecommendationExperimentContextSchema = z.object({
+  whatToChangeOrTest: z.string(),
+  whatToObserve: z.string(),
+  suggestedVideoStyle: z.string().nullable(),
+  supportingPostIds: z.array(z.string()).default([]),
+  disclaimer: z.string(),
+});
+
+export type RecommendationExperimentContext = z.infer<
+  typeof RecommendationExperimentContextSchema
+>;
+
 export const SourceRecommendationContextSchema = z.object({
   topic: z.string().trim().min(1),
   evidenceBasis: z.string().trim().nullable().optional(),
@@ -54,6 +112,16 @@ export const SourceRecommendationContextSchema = z.object({
   sourceDemandKeys: z.array(z.string().min(1)).default([]),
   evidence: z.array(SourceDemandEvidenceSchema).default([]),
   capturedAt: z.string().optional(),
+  // Optional Phase 7D fields (kept optional/nullable so Phase 3/4 drafts stay 100% valid).
+  recommendationId: z.string().trim().min(1).nullable().optional(),
+  mainTopic: z.string().trim().min(1).nullable().optional(),
+  suggestedVideoStyle: z.string().trim().min(1).nullable().optional(),
+  whyRelevant: z.string().trim().nullable().optional(),
+  confidenceLevel: RecommendationConfidenceLevelSchema.nullable().optional(),
+  limitationsNote: z.string().trim().nullable().optional(),
+  performanceEvidence: RecommendationPerformanceEvidenceSchema.nullable().optional(),
+  businessEvidence: RecommendationBusinessEvidenceSchema.nullable().optional(),
+  experiment: RecommendationExperimentContextSchema.nullable().optional(),
 });
 
 export type SourceRecommendationContext = z.infer<typeof SourceRecommendationContextSchema>;

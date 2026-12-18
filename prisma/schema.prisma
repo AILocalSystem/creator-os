@@ -34,8 +34,9 @@ model Account {
   syncRuns      SyncRun[]
   conversations    Conversation[]
   masterContent        MasterContent[]
-  accountSnapshots     AccountAnalyticsSnapshot[]
+  accountSnapshots       AccountAnalyticsSnapshot[]
   accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
+  contentClassifications ContentClassification[]
 
   @@unique([platform, platformAccountId])
 }
@@ -101,6 +102,7 @@ model Content {
   interactions  Interaction[]
   snapshots     AnalyticsSnapshot[]
   leads         Lead[]
+  classification ContentClassification?
 
   @@unique([platform, accountId, platformContentId])
   @@index([masterContentId])
@@ -449,6 +451,34 @@ model AccountAnalyticsPeriodSnapshot {
   @@unique([accountId, rangeDays, periodDateKeyStart, periodDateKeyEnd])
   @@index([accountId, rangeDays, capturedAt])
   @@index([accountId, capturedAt])
+}
+
+model ContentClassification {
+  id                   String   @id @default(cuid())
+  contentId            String   @unique
+  accountId            String
+  pillar               String?
+  editorialFormat      String? // talking_head_reel | educational_short | demo_walkthrough | carousel | single_post | other
+  language             String? // hinglish | english | hindi_english_mix
+  tone                 String? // practical_direct | conversational_casual | founder_story | educational_breakdown
+  hookText             String?
+  hookTextOrigin       String? // caption_excerpt | manual_verified | master_synced
+  hookPattern          String? // question | problem_callout | contrarian | direct_howto | demo_first | story | statement
+  ctaText              String?
+  ctaType              String? // keyword_comment | link_in_bio | follow | save_share | dm_inquiry | none
+  classificationSource String   @default("manual") // manual | ai_inferred | master_synced
+  aiConfidence         Float?
+  aiSuggestionJson     String? // staged caption-derived AI suggestion for human review before acceptance
+  manuallyVerified     Boolean  @default(false)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, updatedAt])
+  @@index([accountId, pillar])
 }
 
 model Automation {

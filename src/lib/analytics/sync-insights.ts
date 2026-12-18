@@ -28,6 +28,7 @@ export type InsightsSyncOutcome =
       syncRunId: string;
       daysSynced?: number;
       mediaProcessed?: number;
+      mediaFailed?: number;
       snapshotsCreated?: number;
       snapshotsUpdated?: number;
       snapshotsSkippedUnchanged?: number;
@@ -92,6 +93,7 @@ export interface SyncBulkMediaInsightsOptions {
   now?: Date;
   limit?: number;
   force?: boolean;
+  onlyUnsynced?: boolean;
   cooldownMs?: number;
   scopedAccountIds?: readonly string[];
 }
@@ -1009,14 +1011,16 @@ export async function syncEligibleMediaInsights(
     where: {
       accountId: account.id,
       platform: "instagram",
-      ...(options.force
-        ? {}
-        : {
-            OR: [
-              { lastInsightsSyncAt: null },
-              { lastInsightsSyncAt: { lte: cooldownCutoff } },
-            ],
-          }),
+      ...(options.onlyUnsynced
+        ? { lastInsightsSyncAt: null }
+        : options.force
+          ? {}
+          : {
+              OR: [
+                { lastInsightsSyncAt: null },
+                { lastInsightsSyncAt: { lte: cooldownCutoff } },
+              ],
+            }),
     },
     orderBy: [{ lastInsightsSyncAt: "asc" }, { publishedAt: "desc" }],
     take: limit,
@@ -1026,7 +1030,15 @@ export async function syncEligibleMediaInsights(
       contentType: true,
       mediaProductType: true,
       publishedAt: true,
+      lastInsightsSyncAt: true,
     },
+  });
+
+  // Always prioritize never-refreshed posts (`lastInsightsSyncAt === null`) first
+  candidates.sort((a, b) => {
+    if (a.lastInsightsSyncAt === null && b.lastInsightsSyncAt !== null) return -1;
+    if (a.lastInsightsSyncAt !== null && b.lastInsightsSyncAt === null) return 1;
+    return 0;
   });
 
   if (candidates.length === 0) {
@@ -1035,13 +1047,17 @@ export async function syncEligibleMediaInsights(
       status: "success",
       syncRunId,
       mediaProcessed: 0,
+      mediaFailed: 0,
       snapshotsCreated: 0,
       snapshotsSkippedUnchanged: 0,
-      message: "All Instagram posts are within the 15-minute cooldown window.",
+      message: options.onlyUnsynced
+        ? "All synced Instagram posts already have at least one Insights refresh attempt."
+        : "All Instagram posts are within the 15-minute cooldown window.",
     };
   }
 
   let mediaProcessed = 0;
+  let mediaFailed = 0;
   let snapshotsCreated = 0;
   let snapshotsSkippedUnchanged = 0;
   let haltedByRateLimit = false;
@@ -1049,48 +1065,101 @@ export async function syncEligibleMediaInsights(
 
   try {
     for (const item of candidates) {
-      const res = await provider.getMediaInsights(
-        accessToken,
-        item.platformContentId,
-        {
-          mediaProductType: item.mediaProductType,
-          mediaType: item.contentType,
+      try {
+        const res = await provider.getMediaInsights(
+          accessToken,
+          item.platformContentId,
+          {
+            mediaProductType: item.mediaProductType,
+            mediaType: item.contentType,
+          }
+        );
+
+        const { created } = await persistMediaSnapshotIfChanged({
+          contentId: item.id,
+          publishedAt: item.publishedAt,
+          syncRunId,
+          now,
+          res,
+        });
+
+        mediaProcessed += 1;
+        if (created) snapshotsCreated += 1;
+        else snapshotsSkippedUnchanged += 1;
+
+        if (res.rateLimit.shouldThrottle) {
+          haltedByRateLimit = true;
+          retryAfterMinutes = res.rateLimit.estimatedTimeToRegainAccessMin;
+          break;
         }
-      );
+      } catch (itemErr) {
+        if (
+          itemErr instanceof PlatformAuthError ||
+          itemErr instanceof PlatformPermissionError ||
+          itemErr instanceof PlatformRateLimitError
+        ) {
+          throw itemErr;
+        }
 
-      const { created } = await persistMediaSnapshotIfChanged({
-        contentId: item.id,
-        publishedAt: item.publishedAt,
-        syncRunId,
-        now,
-        res,
-      });
-
-      mediaProcessed += 1;
-      if (created) snapshotsCreated += 1;
-      else snapshotsSkippedUnchanged += 1;
-
-      if (res.rateLimit.shouldThrottle) {
-        haltedByRateLimit = true;
-        retryAfterMinutes = res.rateLimit.estimatedTimeToRegainAccessMin;
-        break;
+        const sanitizedItemError = sanitizeSyncErrorMessage(
+          itemErr instanceof Error ? itemErr.message : String(itemErr)
+        );
+        await persistMediaSnapshotIfChanged({
+          contentId: item.id,
+          publishedAt: item.publishedAt,
+          syncRunId,
+          now,
+          res: {
+            platformMediaId: item.platformContentId,
+            apiVersion: "v26.0",
+            status: "unavailable",
+            views: null,
+            reach: null,
+            likes: null,
+            comments: null,
+            shares: null,
+            saves: null,
+            totalInteractions: null,
+            avgWatchTimeMs: null,
+            totalWatchTimeMs: null,
+            profileVisits: null,
+            followsGained: null,
+            metricStatus: { views: "error" },
+            rateLimit: {
+              usagePercentMax: null,
+              estimatedTimeToRegainAccessMin: null,
+              shouldThrottle: false,
+            },
+            errorMessage: sanitizedItemError,
+            rawMetadata: { error: sanitizedItemError },
+          },
+        });
+        mediaFailed += 1;
       }
     }
 
-    const note = haltedByRateLimit
-      ? `Stopped early near Meta BUC rate limit (${retryAfterMinutes ?? "wait"} min cooldown).`
-      : null;
+    const parts: string[] = [];
+    parts.push(
+      `Posts backfill completed (${mediaProcessed} refreshed, ${snapshotsCreated} created, ${snapshotsSkippedUnchanged} unchanged${mediaFailed > 0 ? `, ${mediaFailed} failed` : ""}).`
+    );
+    if (haltedByRateLimit) {
+      parts.push(
+        `Stopped early near Meta BUC rate limit (${retryAfterMinutes ?? "wait"} min cooldown).`
+      );
+    }
+    const note = parts.join(" ");
 
     await finalizeSyncRun(syncRunId, "success", mediaProcessed, note, now);
     return {
       status: "success",
       syncRunId,
       mediaProcessed,
+      mediaFailed,
       snapshotsCreated,
       snapshotsSkippedUnchanged,
       haltedByRateLimit,
       retryAfterMinutes,
-      message: note ?? undefined,
+      message: note,
     };
   } catch (err) {
     return handleSyncError(account.id, syncRunId, err, now, {
@@ -1098,6 +1167,28 @@ export async function syncEligibleMediaInsights(
       snapshotsCreated,
     });
   }
+}
+
+export const CONTROLLED_BACKFILL_MAX_BATCH = 10;
+
+/**
+ * Controlled Phase 7A.3 backfill: caps batch size at 10, prioritizes
+ * never-refreshed posts first, preserves existing snapshots, isolates single-media
+ * errors, and halts cleanly on BUC >= 80% / rate-limit / auth errors.
+ */
+export async function runControlledInsightsBackfill(
+  accountId: string,
+  options: SyncBulkMediaInsightsOptions = {}
+): Promise<InsightsSyncOutcome> {
+  const cappedLimit = Math.max(
+    1,
+    Math.min(CONTROLLED_BACKFILL_MAX_BATCH, options.limit ?? 5)
+  );
+  return syncEligibleMediaInsights(accountId, {
+    ...options,
+    limit: cappedLimit,
+    onlyUnsynced: options.onlyUnsynced ?? true,
+  });
 }
 
 async function handleSyncError(

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { encryptToken } from "@/lib/social/token-crypto";
 import type { MetricStatusCode } from "@/lib/analytics/metrics";
 import {
+  PlatformApiError,
   PlatformAuthError,
   PlatformRateLimitError,
   type NormalizedMediaInsightsResult,
@@ -12,6 +13,7 @@ import {
 import { createFixture } from "@/test-utils/fixture";
 import { ScriptedInsightsProvider } from "@/test-utils/scripted-insights-provider";
 import {
+  runControlledInsightsBackfill,
   syncAccountInsights,
   syncContentInsights,
   syncEligibleMediaInsights,
@@ -563,6 +565,114 @@ test("syncEligibleMediaInsights halts on BUC >= 80% or PlatformRateLimitError wh
     assert.equal(acctExpired.status, "expired");
 
     assert.ok(post2.id && post3.id);
+  } finally {
+    await cleanupAccountAnalytics(fixture.account.id);
+    await db.content.deleteMany({
+      where: { accountId: fixture.account.id, id: { not: fixture.content.id } },
+    });
+    await fixture.cleanup();
+  }
+});
+
+test("runControlledInsightsBackfill caps batch at 10, prioritizes unsynced posts, and isolates single-media failures", async () => {
+  const fixture = await createFixture();
+  try {
+    await db.account.update({
+      where: { id: fixture.account.id },
+      data: {
+        status: "connected",
+        accessTokenRef: encryptToken("valid-tok-backfill"),
+        tokenExpiresAt: new Date("2027-02-07T00:00:00Z"),
+        scopes: "instagram_business_basic,instagram_business_manage_comments,instagram_business_manage_insights",
+      },
+    });
+
+    // Existing fixture.content already synced earlier with a saved snapshot that must be preserved
+    await db.content.update({
+      where: { id: fixture.content.id },
+      data: { lastInsightsSyncAt: new Date(NOW.getTime() - 60 * 60 * 1000) },
+    });
+    await db.analyticsSnapshot.create({
+      data: {
+        contentId: fixture.content.id,
+        snapshotDateKey: "2026-12-09",
+        status: "ok",
+        views: 1500,
+      },
+    });
+
+    // Create 12 unsynced posts
+    const unsyncedIds: string[] = [];
+    for (let i = 0; i < 12; i++) {
+      const c = await db.content.create({
+        data: {
+          accountId: fixture.account.id,
+          platform: "instagram",
+          platformContentId: `unsynced-${i}-${fixture.tag}`,
+          contentType: "reel",
+          mediaProductType: "REELS",
+          publishedAt: new Date(NOW.getTime() - (i + 1) * 86_400_000),
+          lastInsightsSyncAt: null,
+        },
+      });
+      unsyncedIds.push(c.id);
+    }
+
+    let idx = 0;
+    const provider = new ScriptedInsightsProvider({
+      onMediaInsights: ({ platformMediaId }) => {
+        idx += 1;
+        if (idx === 2) {
+          throw new PlatformApiError("Transient single post API failure", { httpStatus: 500 });
+        }
+        return {
+          platformMediaId,
+          apiVersion: "v26.0",
+          status: "partial",
+          views: 800,
+          reach: 600,
+          likes: 20,
+          comments: 2,
+          shares: 1,
+          saves: 5,
+          totalInteractions: 28,
+          avgWatchTimeMs: null,
+          totalWatchTimeMs: null,
+          profileVisits: null,
+          followsGained: null,
+          metricStatus: { views: "ok", reach: "ok", avgWatchTimeMs: "unsupported" },
+          rateLimit: { usagePercentMax: 15, estimatedTimeToRegainAccessMin: 0, shouldThrottle: false },
+          rawMetadata: { apiVersion: "v26.0" },
+        };
+      },
+    });
+
+    // Even if limit: 50 is requested, backfill caps strictly at 10 and prioritizes unsynced posts
+    const res = await runControlledInsightsBackfill(fixture.account.id, {
+      provider,
+      now: NOW,
+      limit: 50,
+    });
+
+    assert.equal(res.status, "success");
+    if (res.status === "success") {
+      assert.equal(provider.mediaCalls.length, 10, "backfill must cap at 10 posts max");
+      assert.equal(res.mediaProcessed, 9);
+      assert.equal(res.mediaFailed, 1);
+      assert.equal(res.snapshotsCreated, 9);
+      assert.equal(
+        provider.mediaCalls.some((c) => c.platformMediaId === fixture.content.platformContentId),
+        false,
+        "already-synced post must not be processed while unsynced posts exist"
+      );
+    }
+
+    // Earlier snapshot on fixture.content remains completely untouched
+    const existingSnap = await db.analyticsSnapshot.findFirstOrThrow({
+      where: { contentId: fixture.content.id },
+    });
+    assert.equal(existingSnap.views, 1500);
+    assert.ok(unsyncedIds.length === 12);
   } finally {
     await cleanupAccountAnalytics(fixture.account.id);
     await db.content.deleteMany({

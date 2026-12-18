@@ -13,12 +13,18 @@ import {
   type AnalyticsLinkFilter,
   type AnalyticsTierFilter,
 } from "@/lib/analytics/queries";
+import { getPhase7ReadinessData } from "@/lib/intelligence/readiness";
 import { evaluateAccountInsightsHealth } from "@/lib/instagram/sync-status";
 
 export const dynamic = "force-dynamic";
 
 function parseTab(value: string | string[] | undefined): AnalyticsTabKey {
-  if (value === "content" || value === "attribution" || value === "reconcile") {
+  if (
+    value === "content" ||
+    value === "attribution" ||
+    value === "reconcile" ||
+    value === "readiness"
+  ) {
     return value;
   }
   return "overview";
@@ -83,15 +89,27 @@ export default async function AnalyticsPage(props: {
   };
 
   const now = new Date();
-  const data = await getAnalyticsWorkspaceData(scope.scopedAccounts, {
-    range: filters.range,
-    format: filters.format === "all" ? null : filters.format,
-    pillar: filters.pillar === "all" ? null : filters.pillar,
-    linkStatus: filters.linkStatus,
-    performanceTier: filters.performanceTier,
-    accountId: filters.accountId === "all" ? null : filters.accountId,
-    now,
-  });
+  const usernameMap = new Map(
+    scope.scopedAccounts.map((a) => [a.id, a.username])
+  );
+  const [data, readiness] = await Promise.all([
+    getAnalyticsWorkspaceData(scope.scopedAccounts, {
+      range: filters.range,
+      format: filters.format === "all" ? null : filters.format,
+      pillar: filters.pillar === "all" ? null : filters.pillar,
+      linkStatus: filters.linkStatus,
+      performanceTier: filters.performanceTier,
+      accountId: filters.accountId === "all" ? null : filters.accountId,
+      now,
+    }),
+    getPhase7ReadinessData(
+      filters.accountId !== "all" &&
+        scope.scopedAccountIds.includes(filters.accountId)
+        ? [filters.accountId]
+        : scope.scopedAccountIds,
+      usernameMap
+    ),
+  ]);
 
   const accounts: AnalyticsAccountOption[] = scope.scopedAccounts.map((a) => {
     const isDemo = isDemoAccount(a);
@@ -118,7 +136,12 @@ export default async function AnalyticsPage(props: {
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
       <WorkspaceScopeBanner />
-      <AnalyticsWorkspace data={data} accounts={accounts} filters={filters} />
+      <AnalyticsWorkspace
+        data={data}
+        readiness={readiness}
+        accounts={accounts}
+        filters={filters}
+      />
     </div>
   );
 }

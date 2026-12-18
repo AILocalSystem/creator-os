@@ -56,6 +56,7 @@ import {
 } from "@/components/analytics/analytics-badges";
 import { AttributionInsightsPanel } from "@/components/analytics/attribution-insights-panel";
 import { PerformanceTrendChart } from "@/components/analytics/performance-trend-chart";
+import { ReadinessClassificationPanel } from "@/components/analytics/readiness-classification-panel";
 import { ReconcileContentDialog } from "@/components/analytics/reconcile-content-dialog";
 import { ReconcileQueuePanel } from "@/components/analytics/reconcile-queue-panel";
 import type {
@@ -66,8 +67,14 @@ import type {
   ContentPerformanceRow,
 } from "@/lib/analytics/queries";
 import type { InsightsSyncOutcome } from "@/lib/analytics/sync-insights";
+import type { Phase7ReadinessWorkspaceData } from "@/lib/intelligence/readiness";
 
-export type AnalyticsTabKey = "overview" | "content" | "attribution" | "reconcile";
+export type AnalyticsTabKey =
+  | "overview"
+  | "content"
+  | "attribution"
+  | "reconcile"
+  | "readiness";
 type ContentSortKey = "newest" | "views" | "reach" | "saves" | "er" | "leads";
 
 export interface AnalyticsAccountOption {
@@ -173,10 +180,12 @@ function renderRefreshOutcomeNotice(outcome: InsightsSyncOutcome) {
 
 export function AnalyticsWorkspace({
   data,
+  readiness,
   accounts,
   filters,
 }: {
   data: AnalyticsWorkspaceData;
+  readiness: Phase7ReadinessWorkspaceData;
   accounts: AnalyticsAccountOption[];
   filters: AnalyticsFilterState;
 }) {
@@ -633,7 +642,7 @@ export function AnalyticsWorkspace({
         </div>
       </div>
 
-      {/* 4 Sub-Tabs */}
+      {/* 5 Sub-Tabs */}
       <Tabs
         value={filters.tab}
         onValueChange={(v) => {
@@ -652,6 +661,15 @@ export function AnalyticsWorkspace({
               {kpis.unlinkedQueueCount > 0 ? (
                 <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
                   {kpis.unlinkedQueueCount}
+                </Badge>
+              ) : null}
+            </TabsTrigger>
+            <TabsTrigger value="readiness">
+              Readiness &amp; Tags
+              {readiness.summary.notYetRefreshedCount > 0 ||
+              readiness.summary.classificationIncompleteCount > 0 ? (
+                <Badge variant="secondary" className="ml-1 px-1.5 font-mono text-[11px]">
+                  {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts}
                 </Badge>
               ) : null}
             </TabsTrigger>
@@ -951,6 +969,29 @@ export function AnalyticsWorkspace({
               </CardContent>
             </Card>
           </div>
+
+          <Card>
+            <CardHeader className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3">
+              <div>
+                <CardTitle>Phase 7A Content Data Readiness</CardTitle>
+                <CardDescription>
+                  Evaluated Insights: {readiness.summary.evaluatedTotalCount}/{readiness.summary.totalSyncedPosts} ·{" "}
+                  Not yet refreshed: {readiness.summary.notYetRefreshedCount} ·{" "}
+                  Classified: {readiness.summary.classificationCompleteCount}/{readiness.summary.totalSyncedPosts}
+                </CardDescription>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => updateSearchParams({ tab: "readiness" })}
+                className="w-full sm:w-auto"
+              >
+                Open Readiness &amp; Classification
+                <ArrowRight className="size-3.5" />
+              </Button>
+            </CardHeader>
+          </Card>
         </TabsContent>
 
         {/* Tab 2 — Content Performance */}
@@ -1198,6 +1239,15 @@ export function AnalyticsWorkspace({
           <ReconcileQueuePanel
             rows={data.rows}
             onOpenReconcile={(id) => setReconcileContentId(id)}
+          />
+        </TabsContent>
+
+        {/* Tab 5 — Phase 7A Readiness & Historical Classification */}
+        <TabsContent value="readiness" className="mt-4">
+          <ReadinessClassificationPanel
+            readiness={readiness}
+            targetAccount={targetRefreshAccount}
+            isDemoWorkspace={isDemoWorkspace}
           />
         </TabsContent>
       </Tabs>

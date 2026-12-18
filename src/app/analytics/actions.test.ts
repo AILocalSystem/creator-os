@@ -11,7 +11,10 @@ import {
   refreshAccountInsightsAction,
   refreshContentInsightsAction,
   refreshEligibleMediaInsightsAction,
+  runControlledInsightsBackfillAction,
+  saveContentClassificationAction,
   setContentStandaloneAction,
+  suggestContentClassificationAction,
   unlinkContentFromMasterContentAction,
 } from "./actions";
 
@@ -248,7 +251,52 @@ test("analytics server actions execute scoped link/unlink/standalone and mocked 
       assert.equal(bulkRes.mediaProcessed, 1);
       assert.equal(bulkRes.snapshotsSkippedUnchanged, 1);
     }
+
+    // Phase 7A server actions: limit > 10 rejected, AI suggestion staged without overwriting manual save
+    const overLimit = await runControlledInsightsBackfillAction(
+      { accountId: fixture.account.id, limit: 15 },
+      { provider, now: NOW }
+    );
+    assert.equal(overLimit.status, "error");
+
+    const manualCls = await saveContentClassificationAction({
+      contentId: fixture.content.id,
+      accountId: fixture.account.id,
+      pillar: "AI Workflows",
+      editorialFormat: "talking_head_reel",
+      language: "hinglish",
+      hookPattern: "problem_callout",
+      ctaType: "keyword_comment",
+      mode: "manual_save",
+    });
+    assert.equal(manualCls.ok, true);
+
+    const aiSuggest = await suggestContentClassificationAction(
+      { contentId: fixture.content.id },
+      {
+        provider: {
+          suggestContentClassification: async () => ({
+            pillar: "Automation",
+            editorialFormat: "demo_walkthrough",
+            language: "english",
+            tone: "practical_direct",
+            hookText: "Caption opening",
+            hookPattern: "demo_first",
+            ctaText: "Comment AGENT",
+            ctaType: "keyword_comment",
+            confidence: 0.78,
+            evidenceNote: "Caption-derived only.",
+          }),
+        },
+        now: NOW,
+      }
+    );
+    assert.equal(aiSuggest.ok, true);
+    if (aiSuggest.ok) {
+      assert.equal(aiSuggest.preservedExistingManual, true);
+    }
   } finally {
+    await db.contentClassification.deleteMany({ where: { accountId: fixture.account.id } });
     await db.accountAnalyticsPeriodSnapshot.deleteMany({ where: { accountId: fixture.account.id } });
     await db.accountAnalyticsSnapshot.deleteMany({ where: { accountId: fixture.account.id } });
     await db.analyticsSnapshot.deleteMany({ where: { contentId: fixture.content.id } });

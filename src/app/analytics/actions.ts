@@ -14,11 +14,24 @@ import {
   type UnlinkContentResult,
 } from "@/lib/analytics/reconcile";
 import {
+  CONTROLLED_BACKFILL_MAX_BATCH,
+  runControlledInsightsBackfill,
   syncAccountInsights,
   syncContentInsights,
   syncEligibleMediaInsights,
   type InsightsSyncOutcome,
 } from "@/lib/analytics/sync-insights";
+import {
+  SaveContentClassificationInputSchema,
+  type SaveContentClassificationInput,
+} from "@/lib/intelligence/classification-constants";
+import type { ContentClassificationAIProvider } from "@/lib/intelligence/classification-provider";
+import {
+  generateContentClassificationSuggestion,
+  saveContentClassification,
+  type SaveContentClassificationResult,
+  type SuggestContentClassificationResult,
+} from "@/lib/intelligence/classify-content";
 import type { InsightsProvider } from "@/lib/social/provider";
 
 const LinkContentSchema = z.object({
@@ -58,6 +71,23 @@ const RefreshBulkMediaInsightsSchema = z.object({
   accountId: z.string().trim().min(1, "Account ID is required"),
   limit: z.number().int().min(1).max(50).optional().default(15),
   force: z.boolean().optional().default(false),
+});
+
+const ControlledBackfillSchema = z.object({
+  accountId: z.string().trim().min(1, "Account ID is required"),
+  limit: z
+    .number()
+    .int()
+    .min(1)
+    .max(CONTROLLED_BACKFILL_MAX_BATCH)
+    .optional()
+    .default(5),
+  onlyUnsynced: z.boolean().optional().default(true),
+  force: z.boolean().optional().default(false),
+});
+
+const SuggestClassificationSchema = z.object({
+  contentId: z.string().trim().min(1, "Content ID is required"),
 });
 
 function revalidateAnalyticsPaths(ids?: {
@@ -274,4 +304,90 @@ export async function refreshEligibleMediaInsightsAction(
     revalidateAnalyticsPaths();
   }
   return outcome;
+}
+
+export async function runControlledInsightsBackfillAction(
+  input: z.input<typeof ControlledBackfillSchema>,
+  deps?: { provider?: InsightsProvider; now?: Date }
+): Promise<InsightsSyncOutcome> {
+  const parsed = ControlledBackfillSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      status: "error",
+      message:
+        parsed.error.issues[0]?.message ?? "Invalid controlled backfill payload",
+    };
+  }
+
+  const scope = await getServerDataScope();
+  if (!scope.scopedAccountIds.includes(parsed.data.accountId)) {
+    return {
+      status: "error",
+      message: "Account is outside the active workspace scope.",
+    };
+  }
+
+  const outcome = await runControlledInsightsBackfill(parsed.data.accountId, {
+    provider: deps?.provider,
+    now: deps?.now,
+    limit: parsed.data.limit,
+    onlyUnsynced: parsed.data.onlyUnsynced,
+    force: parsed.data.force,
+    scopedAccountIds: scope.scopedAccountIds,
+  });
+
+  if (outcome.status === "success") {
+    revalidateAnalyticsPaths();
+  }
+  return outcome;
+}
+
+export async function saveContentClassificationAction(
+  input: SaveContentClassificationInput
+): Promise<SaveContentClassificationResult> {
+  const parsed = SaveContentClassificationInputSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "validation_error",
+      error: parsed.error.issues[0]?.message ?? "Invalid classification input.",
+    };
+  }
+
+  const scope = await getServerDataScope();
+  const result = await saveContentClassification(
+    scope.scopedAccountIds,
+    parsed.data
+  );
+
+  if (result.ok) {
+    revalidateAnalyticsPaths({ contentId: result.contentId });
+  }
+  return result;
+}
+
+export async function suggestContentClassificationAction(
+  input: z.input<typeof SuggestClassificationSchema>,
+  deps?: { provider?: ContentClassificationAIProvider; now?: Date }
+): Promise<SuggestContentClassificationResult> {
+  const parsed = SuggestClassificationSchema.safeParse(input);
+  if (!parsed.success) {
+    return {
+      ok: false,
+      code: "validation_error",
+      error: parsed.error.issues[0]?.message ?? "Invalid suggestion request.",
+    };
+  }
+
+  const scope = await getServerDataScope();
+  const result = await generateContentClassificationSuggestion(
+    scope.scopedAccountIds,
+    parsed.data.contentId,
+    deps
+  );
+
+  if (result.ok) {
+    revalidateAnalyticsPaths({ contentId: result.contentId });
+  }
+  return result;
 }

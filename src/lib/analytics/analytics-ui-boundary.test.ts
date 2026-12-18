@@ -26,6 +26,8 @@ const TYPE_ONLY_ALLOWED_MODULES = [
   "@/lib/analytics/queries",
   "@/lib/analytics/reconcile",
   "@/lib/analytics/sync-insights",
+  "@/lib/intelligence/readiness",
+  "@/lib/intelligence/classify-content",
 ] as const;
 
 function hasRuntimeImportFromModule(content: string, modulePath: string): boolean {

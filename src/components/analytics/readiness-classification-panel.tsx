@@ -511,8 +511,8 @@ function HistoricalPostClassificationCard({
 
   function applySuggestionToForm(s: StagedClassificationSuggestion) {
     if (s.pillar) setPillar(s.pillar);
-    setEditorialFormat(s.editorialFormat);
-    setLanguage(s.language);
+    setEditorialFormat(s.editorialFormat ?? NONE_SENTINEL);
+    setLanguage(s.language ?? NONE_SENTINEL);
     setTone(s.tone);
     setHookPattern(s.hookPattern);
     if (s.hookText) {
@@ -523,7 +523,7 @@ function HistoricalPostClassificationCard({
     if (s.ctaText) setCtaText(s.ctaText);
     setFeedback({
       kind: "ok",
-      text: "AI suggestion copied into form fields for editing — save manually or accept as AI-inferred.",
+      text: "AI suggestion copied into form fields for editing — verify any Needs Review fields before saving.",
     });
   }
 
@@ -796,17 +796,33 @@ function HistoricalPostClassificationCard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px]">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 text-[11px]">
                 <div>
                   <span className="text-muted-foreground">Pillar: </span>
                   <strong className="text-foreground">
-                    {stagedSuggestion.pillar ?? "—"}
+                    {stagedSuggestion.pillar ?? "Needs Review"}
                   </strong>
                 </div>
                 <div>
                   <span className="text-muted-foreground">Format: </span>
                   <strong className="text-foreground">
-                    {EDITORIAL_FORMAT_LABELS[stagedSuggestion.editorialFormat]}
+                    {stagedSuggestion.editorialFormat
+                      ? EDITORIAL_FORMAT_LABELS[stagedSuggestion.editorialFormat]
+                      : "Needs Review (unverified)"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Language: </span>
+                  <strong className="text-foreground">
+                    {stagedSuggestion.language
+                      ? STUDIO_LANGUAGE_LABELS[stagedSuggestion.language]
+                      : "Needs Review (spoken audio)"}
+                  </strong>
+                </div>
+                <div>
+                  <span className="text-muted-foreground">Tone: </span>
+                  <strong className="text-foreground">
+                    {STUDIO_TONE_LABELS[stagedSuggestion.tone]}
                   </strong>
                 </div>
                 <div>

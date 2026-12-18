@@ -283,22 +283,23 @@ export async function generateContentClassificationSuggestion(
     };
   }
 
+  // Only feed human-verified historical pillars back to the prompt — never pull
+  // Studio MasterContent draft pillars or unverified AI suggestions, which anchor
+  // unrelated historical posts onto an existing draft pillar (e.g., "AI Workflows").
   const existingPillarsRows = await db.contentClassification.findMany({
-    where: { accountId: content.accountId, pillar: { not: null } },
+    where: {
+      accountId: content.accountId,
+      manuallyVerified: true,
+      pillar: { not: null },
+    },
     distinct: ["pillar"],
     select: { pillar: true },
   });
-  const studioPillarsRows = await db.masterContent.findMany({
-    where: { accountId: content.accountId, contentPillar: { not: null } },
-    distinct: ["contentPillar"],
-    select: { contentPillar: true },
-  });
   const existingPillars = [
     ...new Set(
-      [
-        ...existingPillarsRows.map((r) => r.pillar),
-        ...studioPillarsRows.map((r) => r.contentPillar),
-      ].filter((p): p is string => Boolean(p && p.trim()))
+      existingPillarsRows
+        .map((r) => r.pillar)
+        .filter((p): p is string => Boolean(p && p.trim()))
     ),
   ].sort();
 

@@ -85,8 +85,8 @@ export type ClassificationSource = (typeof CLASSIFICATION_SOURCES)[number];
 
 export const ContentClassificationSuggestionOutputSchema = z.object({
   pillar: z.string().trim().min(1).max(100).nullable(),
-  editorialFormat: z.enum(EDITORIAL_FORMATS),
-  language: z.enum(STUDIO_LANGUAGES),
+  editorialFormat: z.enum(EDITORIAL_FORMATS).nullable(),
+  language: z.enum(STUDIO_LANGUAGES).nullable(),
   tone: z.enum(STUDIO_TONES),
   hookText: z.string().trim().min(1).max(400).nullable(),
   hookPattern: z.enum(HOOK_PATTERNS),

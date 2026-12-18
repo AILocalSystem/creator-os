@@ -284,3 +284,171 @@ test("AI classification suggestion stages for review, preserves manual edits, ha
     await fixture.cleanup();
   }
 });
+
+test("AI classification excludes MasterContent and unverified pillars, keeps Needs Review nullables, and enforces taxonomy/CTA prompt rules", async () => {
+  const fixture = await createFixture();
+  try {
+    // 1. Seed an unrelated MasterContent draft with "AI Workflows" pillar
+    const draft = await db.masterContent.create({
+      data: {
+        accountId: fixture.account.id,
+        title: "Future Studio Draft",
+        contentPillar: "AI Workflows",
+        format: "talking_head_reel",
+        sourceKind: "manual",
+      },
+    });
+
+    // 2. Seed an unverified AI-inferred historical row ("Stale Unverified Pillar")
+    //    and one human-verified historical row ("AI Voice & Calling Agents")
+    const unverifiedPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `p-unver-${fixture.tag}`,
+        contentType: "reel",
+      },
+    });
+    await db.contentClassification.create({
+      data: {
+        contentId: unverifiedPost.id,
+        accountId: fixture.account.id,
+        pillar: "Stale Unverified Pillar",
+        classificationSource: "ai_inferred",
+        manuallyVerified: false,
+      },
+    });
+
+    const verifiedPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `p-ver-${fixture.tag}`,
+        contentType: "reel",
+      },
+    });
+    await saveContentClassification([fixture.account.id], {
+      contentId: verifiedPost.id,
+      pillar: "AI Voice & Calling Agents",
+      editorialFormat: "demo_walkthrough",
+      language: "english",
+      hookPattern: "contrarian",
+      ctaType: "keyword_comment",
+      mode: "manual_save",
+    });
+
+    // 3. Target post to classify — capture exact prompts passed to provider
+    await db.content.update({
+      where: { id: fixture.content.id },
+      data: {
+        contentType: "reel",
+        mediaProductType: null,
+        caption: "Google Ads aur Meta Ads ke baad ChatGPT Ads explore karne ka time aa gaya hai. Comment \"ADS\".",
+      },
+    });
+
+    let capturedSys = "";
+    let capturedUser = "";
+    const res = await generateContentClassificationSuggestion(
+      [fixture.account.id],
+      fixture.content.id,
+      {
+        provider: {
+          modelProvider: "google",
+          modelName: "gemini-test",
+          suggestContentClassification: async (sys, user) => {
+            capturedSys = sys;
+            capturedUser = user;
+            return {
+              pillar: "AI Marketing & Growth Channels",
+              editorialFormat: null,
+              language: "hinglish",
+              tone: "practical_direct",
+              hookText: "Google Ads aur Meta Ads ke baad ChatGPT Ads explore karne ka time aa gaya hai.",
+              hookPattern: "statement",
+              ctaText: 'Comment "ADS".',
+              ctaType: "keyword_comment",
+              confidence: 0.72,
+              evidenceNote: "Hinglish caption discusses ChatGPT Ads; visual format unverified without video.",
+            };
+          },
+        },
+        now: new Date("2026-12-18T12:00:00Z"),
+      }
+    );
+
+    assert.equal(res.ok, true);
+    if (res.ok) {
+      assert.equal(res.suggestion.editorialFormat, null);
+      assert.equal(res.suggestion.pillar, "AI Marketing & Growth Channels");
+      assert.equal(res.suggestion.confidence, 0.72);
+    }
+
+    // Verify MasterContent "AI Workflows" & unverified "Stale Unverified Pillar" were NOT injected into user message
+    assert.equal(capturedUser.includes("AI Workflows"), false);
+    assert.equal(capturedUser.includes("Stale Unverified Pillar"), false);
+    assert.equal(capturedUser.includes("AI Voice & Calling Agents"), true);
+
+    // Verify system prompt covers taxonomy, anti-anchoring, dual-CTA priority, and null Needs Review guidance
+    assert.match(capturedSys, /WhatsApp AI Agents/);
+    assert.match(capturedSys, /Client Case Studies & Agency Monetization/);
+    assert.match(capturedSys, /AI Marketing & Growth Channels/);
+    assert.match(capturedSys, /NEVER force unrelated posts into a catch-all pillar like "AI Workflows"/);
+    assert.match(capturedSys, /keyword_comment > link_in_bio > dm_inquiry > save_share > follow > none/);
+    assert.match(capturedSys, /editorialFormat: null/);
+    assert.match(capturedSys, /language: null/);
+
+    // 4. Accepting a suggestion with nullable format/language keeps completeness honest (Needs Review)
+    const stagedNullLang = await generateContentClassificationSuggestion(
+      [fixture.account.id],
+      fixture.content.id,
+      {
+        provider: {
+          suggestContentClassification: async () => ({
+            pillar: "Client Case Studies & Agency Monetization",
+            editorialFormat: null,
+            language: null,
+            tone: "practical_direct",
+            hookText: "I charged Rs 35,000 for building a WhatsApp AI Agent.",
+            hookPattern: "statement",
+            ctaText: "Link in bio for the template.",
+            ctaType: "link_in_bio",
+            confidence: 0.64,
+            evidenceNote: "English caption only; spoken Reel language and visual format need human review.",
+          }),
+        },
+      }
+    );
+    assert.equal(stagedNullLang.ok, true);
+    const savedPartial = await saveContentClassification([fixture.account.id], {
+      contentId: fixture.content.id,
+      pillar: "Client Case Studies & Agency Monetization",
+      editorialFormat: null,
+      language: null,
+      tone: "practical_direct",
+      hookText: "I charged Rs 35,000 for building a WhatsApp AI Agent.",
+      hookPattern: "statement",
+      ctaText: "Link in bio for the template.",
+      ctaType: "link_in_bio",
+      mode: "accept_ai",
+      overwriteManual: true,
+    });
+    assert.equal(savedPartial.ok, true);
+
+    const effective = await getEffectiveMetadataForContent(
+      [fixture.account.id],
+      fixture.content.id
+    );
+    assert.ok(effective);
+    assert.equal(effective!.isComplete, false);
+    assert.deepEqual(effective!.missingFields, ["editorialFormat", "language"]);
+    assert.ok(draft.id);
+  } finally {
+    await db.contentClassification.deleteMany({ where: { accountId: fixture.account.id } });
+    await db.masterContent.deleteMany({ where: { accountId: fixture.account.id } });
+    await db.content.deleteMany({
+      where: { accountId: fixture.account.id, id: { not: fixture.content.id } },
+    });
+    await fixture.cleanup();
+  }
+});

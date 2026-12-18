@@ -134,8 +134,12 @@ const CONTENT_CLASSIFICATION_JSON_SCHEMA = {
   type: "object",
   properties: {
     pillar: nullableString,
-    editorialFormat: { type: "string", enum: [...EDITORIAL_FORMATS] },
-    language: { type: "string", enum: [...STUDIO_LANGUAGES] },
+    editorialFormat: {
+      anyOf: [{ type: "string", enum: [...EDITORIAL_FORMATS] }, { type: "null" }],
+    },
+    language: {
+      anyOf: [{ type: "string", enum: [...STUDIO_LANGUAGES] }, { type: "null" }],
+    },
     tone: { type: "string", enum: [...STUDIO_TONES] },
     hookText: nullableString,
     hookPattern: { type: "string", enum: [...HOOK_PATTERNS] },

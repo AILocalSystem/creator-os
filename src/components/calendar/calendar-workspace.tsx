@@ -362,7 +362,7 @@ export function CalendarWorkspace({
                   </div>
                   {initialData.planningInsights.plannedVsPublished.unlinkedPublishedPostsCount > 0 && (
                     <Link
-                      href="/analytics?tab=reconcile"
+                      href="/analytics?tab=reconcile&range=all"
                       className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground w-fit"
                     >
                       <Link2 className="size-3 shrink-0" />

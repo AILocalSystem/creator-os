@@ -283,7 +283,7 @@ export function ReviewAndSaveBar({
                 </li>
                 <li>
                   <Link
-                    href="/analytics?tab=reconcile"
+                    href="/analytics?tab=reconcile&range=all"
                     className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
                   >
                     Link published post to this script

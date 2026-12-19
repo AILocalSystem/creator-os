@@ -317,3 +317,35 @@ test("getAnalyticsWorkspaceData never coerces missing metrics to 0", async () =>
     await fixture.cleanup();
   }
 });
+
+test("getAnalyticsWorkspaceData range='all' exposes historical unlinked posts older than 30d for reconciliation", async () => {
+  const fixture = await createFixture();
+  try {
+    // 60 days old -> excluded by default 30d range, included by range="all"
+    await db.content.update({
+      where: { id: fixture.content.id },
+      data: {
+        publishedAt: new Date(NOW.getTime() - 60 * 24 * 60 * 60 * 1000),
+        isStandalone: false,
+        masterContentId: null,
+      },
+    });
+
+    const thirtyDayView = await getAnalyticsWorkspaceData([fixture.account], {
+      range: "30d",
+      now: NOW,
+    });
+    assert.equal(thirtyDayView.kpis.unlinkedQueueCount, 0);
+    assert.equal(thirtyDayView.rows.length, 0);
+
+    const allTimeView = await getAnalyticsWorkspaceData([fixture.account], {
+      range: "all",
+      now: NOW,
+    });
+    assert.equal(allTimeView.kpis.unlinkedQueueCount, 1);
+    assert.equal(allTimeView.rows.length, 1);
+    assert.equal(allTimeView.rows[0].id, fixture.content.id);
+  } finally {
+    await fixture.cleanup();
+  }
+});

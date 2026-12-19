@@ -1344,6 +1344,8 @@ export function AnalyticsWorkspace({
         <TabsContent value="reconcile" className="mt-4">
           <ReconcileQueuePanel
             rows={data.rows}
+            dateRange={filters.range}
+            onShowAllTime={() => updateSearchParams({ range: "all" })}
             onOpenReconcile={(id) => setReconcileContentId(id)}
           />
         </TabsContent>

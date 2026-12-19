@@ -22,9 +22,13 @@ import type { ContentPerformanceRow } from "@/lib/analytics/queries";
 export function ReconcileQueuePanel({
   rows,
   onOpenReconcile,
+  dateRange = "all",
+  onShowAllTime,
 }: {
   rows: ContentPerformanceRow[];
   onOpenReconcile: (contentId: string) => void;
+  dateRange?: string;
+  onShowAllTime?: () => void;
 }) {
   const router = useRouter();
   const [busyId, setBusyId] = useState<string | null>(null);
@@ -96,9 +100,20 @@ export function ReconcileQueuePanel({
         </CardHeader>
         <CardContent>
           {unlinkedRows.length === 0 ? (
-            <div className="flex items-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-              <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-              <span>All synced posts in this view are either linked to a Studio Script or marked as a Spontaneous Post.</span>
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                <span>
+                  {dateRange !== "all"
+                    ? "No unlinked posts in the selected date window — older posts may still be unlinked."
+                    : "All synced posts in this view are either linked to a Studio Script or marked as a Spontaneous Post."}
+                </span>
+              </div>
+              {dateRange !== "all" && onShowAllTime && (
+                <Button type="button" size="sm" variant="outline" onClick={onShowAllTime}>
+                  Show all time
+                </Button>
+              )}
             </div>
           ) : (
             <div className="flex flex-col gap-3">

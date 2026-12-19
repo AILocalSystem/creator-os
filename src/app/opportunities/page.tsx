@@ -486,7 +486,7 @@ function PublishedPerformanceContextPanel({
                   {username}.
                 </span>
                 <Link
-                  href="/analytics?tab=reconcile"
+                  href="/analytics?tab=reconcile&range=all"
                   className="underline underline-offset-2 text-foreground"
                 >
                   Link Posts to Scripts →

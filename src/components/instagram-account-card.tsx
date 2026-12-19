@@ -143,7 +143,7 @@ function NextStepLinks() {
         Review Enquiries &amp; Attention in Today →
       </Link>
       <Link
-        href="/analytics?tab=reconcile"
+        href="/analytics?tab=reconcile&range=all"
         className="underline underline-offset-2 text-foreground font-medium"
       >
         Link Newly Published Posts in Analytics →

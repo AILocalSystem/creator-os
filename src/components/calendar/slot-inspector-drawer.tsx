@@ -261,7 +261,7 @@ function SlotInspectorDrawerBody({
                 Sync Instagram
               </Link>
               <Link
-                href="/analytics?tab=reconcile"
+                href="/analytics?tab=reconcile&range=all"
                 className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
               >
                 Link Post to Script

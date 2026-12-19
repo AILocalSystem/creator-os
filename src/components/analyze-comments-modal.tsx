@@ -55,6 +55,7 @@ export function AnalyzeCommentsTrigger({
   buttonLabel = "Analyze New Comments",
   variant = "default",
   size = "sm",
+  onAnalysisComplete,
 }: {
   accountId: string;
   username: string;
@@ -63,6 +64,7 @@ export function AnalyzeCommentsTrigger({
   buttonLabel?: string;
   variant?: "default" | "outline" | "secondary";
   size?: "sm" | "default";
+  onAnalysisComplete?: (summary: { analyzed: number; leadsCreated: number }) => void;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -71,7 +73,6 @@ export function AnalyzeCommentsTrigger({
   const [summary, setSummary] = useState<AccountAnalysisCounts | null>(null);
   const [stats, setStats] = useState<AccumulatedStats | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [activeSyncRunId, setActiveSyncRunId] = useState<string | null>(null);
   const [stopRequested, setStopRequested] = useState(false);
   const [targetCount, setTargetCount] = useState(0);
 
@@ -80,7 +81,6 @@ export function AnalyzeCommentsTrigger({
     setPhase("loading_summary");
     setErrorMessage(null);
     setStats(null);
-    setActiveSyncRunId(null);
     setStopRequested(false);
 
     const res = await getAnalysisSummaryAction(accountId);
@@ -122,7 +122,6 @@ export function AnalyzeCommentsTrigger({
     }
 
     setSummary(startRes.summary);
-    setActiveSyncRunId(startRes.syncRunId);
 
     const isRetry = Boolean(opts.retryIds && opts.retryIds.length > 0);
     const totalToAttempt = isRetry
@@ -232,6 +231,12 @@ export function AnalyzeCommentsTrigger({
     }
 
     setPhase("completed");
+    if (runningStats.analyzed > 0 || runningStats.leadsCreated > 0) {
+      onAnalysisComplete?.({
+        analyzed: runningStats.analyzed,
+        leadsCreated: runningStats.leadsCreated,
+      });
+    }
     router.refresh();
   }
 
@@ -276,10 +281,7 @@ export function AnalyzeCommentsTrigger({
                 </div>
                 <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                   <Badge variant="secondary">@{summary?.username ?? username}</Badge>
-                  <span>Real Instagram Account</span>
-                  {activeSyncRunId && (
-                    <span className="font-mono text-[11px]">run: {activeSyncRunId.slice(-8)}</span>
-                  )}
+                  <span>Connected Instagram</span>
                 </div>
               </div>
               <Button
@@ -392,16 +394,16 @@ export function AnalyzeCommentsTrigger({
                         </p>
                         <ul className="list-disc pl-4 space-y-0.5">
                           <li>
-                            Duplicate-analysis prevention: unchanged comment text (via{" "}
-                            <code>inputHash</code>) is skipped automatically.
+                            Duplicate-check: unchanged comments are skipped automatically so they
+                            are never analyzed twice.
                           </li>
                           <li>
-                            Creator-authored exclusion: comments and replies from @{summary.username}{" "}
-                            are excluded before calling Gemini.
+                            Your own replies: comments and replies from @{summary.username} are
+                            excluded automatically before AI analysis.
                           </li>
                           <li>
-                            Quota safety: if Gemini rate limits are reached, completed analyses are
-                            preserved and remaining comments stay queued to resume later.
+                            Safe resume: if the AI usage limit is reached, your processed comments
+                            stay saved and remaining comments stay queued to resume later.
                           </li>
                         </ul>
                       </div>
@@ -446,11 +448,11 @@ export function AnalyzeCommentsTrigger({
                           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <div className="flex flex-col gap-1">
                             <span className="font-semibold">
-                              Gemini quota/rate limit reached — stopped safely
+                              AI usage limit reached — wait a moment and your processed comments stay saved
                             </span>
                             <span>
                               {stats.analyzed} analyzed comment{stats.analyzed === 1 ? "" : "s"}{" "}
-                              preserved. {stats.remainingUnanalyzed} eligible comment
+                              saved. {stats.remainingUnanalyzed} eligible comment
                               {stats.remainingUnanalyzed === 1 ? "" : "s"} remain unanalyzed and can
                               be resumed later.
                             </span>
@@ -493,7 +495,7 @@ export function AnalyzeCommentsTrigger({
                           <div className="font-mono font-semibold">{stats.failed}</div>
                         </div>
                         <div>
-                          <div className="text-muted-foreground">Quota Exhausted</div>
+                          <div className="text-muted-foreground">Usage Limit Reached</div>
                           <div className="font-mono font-semibold">
                             {stats.quotaExhausted ? "Yes" : "No"}
                           </div>
@@ -513,7 +515,7 @@ export function AnalyzeCommentsTrigger({
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-destructive">
                               {stats.failedItems.length} comment
-                              {stats.failedItems.length === 1 ? "" : "s"} failed validation
+                              {stats.failedItems.length === 1 ? "" : "s"} could not be analyzed
                             </span>
                             <Button
                               size="xs"

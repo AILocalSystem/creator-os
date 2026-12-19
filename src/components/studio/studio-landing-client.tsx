@@ -32,6 +32,7 @@ import {
   DEFAULT_CREATOR_TIMEZONE,
   formatZonedDateTime,
 } from "@/lib/calendar/timezone";
+import { formatIstTimestamp } from "@/lib/display";
 import {
   PLANNER_FORMAT_LABELS,
   STUDIO_LANGUAGE_LABELS,
@@ -71,17 +72,6 @@ function matchesStatusBucket(item: StudioContentItem, bucket: StatusBucket): boo
   if (bucket === "approved") return isApprovedItem(item);
   if (bucket === "planned") return isPlannedItem(item);
   return Boolean(item.scriptPackage) && !isApprovedItem(item);
-}
-
-function formatUtcDateLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
 }
 
 export function StudioLandingClient({
@@ -291,7 +281,7 @@ export function StudioLandingClient({
           <div className="relative flex-1 min-w-56 max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search title, topic, or pillar…"
+              placeholder="Search title, topic, or main topic…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-8"
@@ -333,11 +323,11 @@ export function StudioLandingClient({
             >
               <SelectTrigger className="w-48">
                 <SelectValue>
-                  {(v: string | null) => (v && v !== "all" ? v : "All pillars")}
+                  {(v: string | null) => (v && v !== "all" ? v : "All main topics")}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All pillars</SelectItem>
+                <SelectItem value="all">All main topics</SelectItem>
                 {availablePillars.map((pillar) => (
                   <SelectItem key={pillar} value={pillar}>
                     {pillar}
@@ -454,7 +444,7 @@ export function StudioLandingClient({
                     <span>·</span>
                     <span>{STUDIO_TONE_LABELS[item.brief.tone]}</span>
                     <span>·</span>
-                    <span>Updated {formatUtcDateLabel(item.updatedAt)}</span>
+                    <span>Updated {formatIstTimestamp(item.updatedAt) ?? item.updatedAt}</span>
                   </div>
                 </CardHeader>
 
@@ -542,7 +532,7 @@ export function StudioLandingClient({
                   )}
                 </CardContent>
 
-                <CardFooter className="justify-between gap-2 py-3">
+                <CardFooter className="flex-wrap justify-between gap-2 py-3">
                   <span className="text-xs text-muted-foreground">
                     {archived
                       ? "Archived draft — restore to resume active planning"

@@ -324,20 +324,20 @@ export async function linkContentToMasterContent(
       },
     });
     if (!master) {
-      return { ok: false, code: "not_found", error: "MasterContent draft not found." };
+      return { ok: false, code: "not_found", error: "Studio script not found." };
     }
     if (!scopedAccountIds.includes(master.accountId)) {
       return {
         ok: false,
         code: "forbidden",
-        error: "MasterContent draft is outside active account scope.",
+        error: "Studio script is outside active account scope.",
       };
     }
     if (content.accountId !== master.accountId) {
       return {
         ok: false,
         code: "forbidden",
-        error: "Cannot link a post to a MasterContent draft from a different account.",
+        error: "Cannot link a post to a Studio script from a different account.",
       };
     }
 
@@ -357,7 +357,7 @@ export async function linkContentToMasterContent(
         code: "duplicate_link_confirmation_required",
         existingContentId: existingDuplicate.id,
         error:
-          "Another post on this platform is already linked to that MasterContent draft. Confirm duplicate link to proceed.",
+          "Another post on this platform is already linked to that Studio script. Confirm linking both to proceed.",
       };
     }
 
@@ -505,7 +505,7 @@ export async function setContentStandalone(
     return {
       ok: false,
       code: "already_linked",
-      error: "Unlink the MasterContent draft before marking this post as standalone.",
+      error: "Unlink the Studio script before marking this post as spontaneous.",
     };
   }
 

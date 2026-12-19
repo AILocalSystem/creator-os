@@ -111,20 +111,17 @@ test("analytics client components start with 'use client' and never import serve
   }
 });
 
-test("nav.tsx places Analytics between Calendar and Content while preserving existing routes", () => {
+test("nav.tsx places Analytics between Calendar and Comments while preserving consolidated creator routes", () => {
   const navPath = path.join(ROOT_DIR, "src", "components", "nav.tsx");
   const content = fs.readFileSync(navPath, "utf8");
 
   const expectedLinks = [
     "/today",
-    "/",
     "/opportunities",
     "/studio",
     "/studio/calendar",
     "/analytics",
-    "/content",
     "/comments",
-    "/leads",
     "/accounts",
   ];
   for (const href of expectedLinks) {
@@ -134,23 +131,31 @@ test("nav.tsx places Analytics between Calendar and Content while preserving exi
     );
   }
 
+  for (const retiredHref of ["/", "/content", "/leads"]) {
+    assert.equal(
+      content.includes(`href: "${retiredHref}"`),
+      false,
+      `nav.tsx must retire top-level link ${retiredHref}`
+    );
+  }
+
   const oppIdx = content.indexOf('href: "/opportunities"');
   const studioIdx = content.indexOf('href: "/studio"');
   const calendarIdx = content.indexOf('href: "/studio/calendar"');
   const analyticsIdx = content.indexOf('href: "/analytics"');
-  const contentIdx = content.indexOf('href: "/content"');
+  const commentsIdx = content.indexOf('href: "/comments"');
 
   assert.ok(
     oppIdx !== -1 &&
       studioIdx !== -1 &&
       calendarIdx !== -1 &&
       analyticsIdx !== -1 &&
-      contentIdx !== -1 &&
+      commentsIdx !== -1 &&
       oppIdx < studioIdx &&
       studioIdx < calendarIdx &&
       calendarIdx < analyticsIdx &&
-      analyticsIdx < contentIdx,
-    "nav.tsx must preserve /opportunities < /studio < /studio/calendar < /analytics < /content"
+      analyticsIdx < commentsIdx,
+    "nav.tsx must preserve /opportunities < /studio < /studio/calendar < /analytics < /comments"
   );
 });
 

@@ -332,7 +332,7 @@ export function ReadinessClassificationPanel({
                 <ReadinessStatBox
                   label="Not Yet Refreshed"
                   value={String(summary.notYetRefreshedCount)}
-                  hint="Zero Insights snapshots"
+                  hint="No saved performance stats yet"
                 />
                 <ReadinessStatBox
                   label="Full 5-Field Coverage"
@@ -749,7 +749,18 @@ function HistoricalPostClassificationCard({
             {post.unsupportedMetricKeys.length > 0 && (
               <>
                 <span>·</span>
-                <span>Not supported by IG: {post.unsupportedMetricKeys.join(", ")}</span>
+                <span>
+                  Not supported by IG:{" "}
+                  {post.unsupportedMetricKeys
+                    .map((k) =>
+                      k
+                        .replace(/([A-Z])/g, " $1")
+                        .replace(/_/g, " ")
+                        .trim()
+                        .replace(/\b\w/g, (c) => c.toUpperCase())
+                    )
+                    .join(", ")}
+                </span>
               </>
             )}
           </div>

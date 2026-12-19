@@ -93,20 +93,20 @@ test("calendar client components and client-safe modules never import server-onl
   }
 });
 
-test("nav.tsx places Calendar right after Content Studio and distinguishes /studio from /studio/calendar", () => {
+test("nav.tsx places Calendar right after Studio and distinguishes /studio from /studio/calendar", () => {
   const navPath = path.join(ROOT_DIR, "src", "components", "nav.tsx");
   const content = fs.readFileSync(navPath, "utf8");
 
   const studioIdx = content.indexOf('href: "/studio"');
   const calendarIdx = content.indexOf('href: "/studio/calendar"');
-  const contentIdx = content.indexOf('href: "/content"');
+  const analyticsIdx = content.indexOf('href: "/analytics"');
 
   assert.ok(studioIdx !== -1, "nav.tsx must include /studio");
   assert.ok(calendarIdx !== -1, "nav.tsx must include /studio/calendar");
-  assert.ok(contentIdx !== -1, "nav.tsx must include /content");
+  assert.ok(analyticsIdx !== -1, "nav.tsx must include /analytics");
   assert.ok(
-    studioIdx < calendarIdx && calendarIdx < contentIdx,
-    "nav.tsx must place /studio/calendar after /studio and before /content"
+    studioIdx < calendarIdx && calendarIdx < analyticsIdx,
+    "nav.tsx must place /studio/calendar after /studio and before /analytics"
   );
   assert.ok(
     content.includes('pathname !== "/studio/calendar"'),

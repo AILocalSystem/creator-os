@@ -316,11 +316,11 @@ export function CalendarToolbar({
           >
             <SelectTrigger className="w-full sm:w-44">
               <SelectValue>
-                {(v: string | null) => (v && v !== "all" ? v : "All pillars")}
+                {(v: string | null) => (v && v !== "all" ? v : "All main topics")}
               </SelectValue>
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All pillars</SelectItem>
+              <SelectItem value="all">All main topics</SelectItem>
               {pillars.map((pillar) => (
                 <SelectItem key={pillar} value={pillar}>
                   {pillar}

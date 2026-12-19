@@ -142,7 +142,7 @@ function ReconcileContentDialogBody({
           setErrorMessage(
             err instanceof Error
               ? err.message
-              : "Could not load Studio reconciliation candidates."
+              : "Could not load Studio Script candidates."
           );
           setLoading(false);
         }
@@ -167,7 +167,7 @@ function ReconcileContentDialogBody({
       setErrorMessage(
         err instanceof Error
           ? err.message
-          : "Could not load Studio reconciliation candidates."
+          : "Could not load Studio Script candidates."
       );
       setLoading(false);
     }
@@ -192,7 +192,7 @@ function ReconcileContentDialogBody({
 
   async function submitLink(allowMultipleSamePlatformLinks: boolean) {
     if (!selectedMasterId) {
-      setErrorMessage("Select a Content Studio draft to link.");
+      setErrorMessage("Select a Studio Script to link.");
       return;
     }
     setSubmitting(true);
@@ -208,7 +208,7 @@ function ReconcileContentDialogBody({
       if (!res.ok) {
         if (res.code === "duplicate_link_confirmation_required") {
           setDuplicateWarning(
-            "Another Instagram post is already linked to this MasterContent draft. Confirm to link this additional post anyway."
+            "Another Instagram post is already linked to this Studio Script. Confirm to link this additional post anyway."
           );
           setSubmitting(false);
           return;
@@ -249,7 +249,7 @@ function ReconcileContentDialogBody({
       onSuccess?.();
     } catch (err) {
       setErrorMessage(
-        err instanceof Error ? err.message : "Could not update standalone status."
+        err instanceof Error ? err.message : "Could not update Spontaneous Post status."
       );
       setSubmitting(false);
     }
@@ -312,8 +312,8 @@ function ReconcileContentDialogBody({
             <div className="flex flex-wrap items-center gap-2">
               <h2 id="reconcile-dialog-title" className="text-base font-semibold">
                 {post?.masterContentId
-                  ? "Change or Unlink Studio Draft"
-                  : "Reconcile Published Post to Studio Draft"}
+                  ? "Change or Unlink Studio Script"
+                  : "Link Post to Studio Script"}
               </h2>
               {post && (
                 <Badge variant="outline">
@@ -341,7 +341,7 @@ function ReconcileContentDialogBody({
           {loading && (
             <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
-              <span>Loading same-account Studio drafts…</span>
+              <span>Loading same-account Studio Scripts…</span>
             </div>
           )}
 
@@ -360,7 +360,7 @@ function ReconcileContentDialogBody({
                 {post.masterContentId ? (
                   <Badge variant="secondary">Currently Linked</Badge>
                 ) : post.isStandalone ? (
-                  <Badge variant="outline">Marked Spontaneous / Standalone</Badge>
+                  <Badge variant="outline">Marked Spontaneous Post</Badge>
                 ) : (
                   <Badge
                     variant="outline"
@@ -376,7 +376,7 @@ function ReconcileContentDialogBody({
           {post?.masterContentId && !confirmUnlink && (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-xs">
               <span className="text-muted-foreground">
-                Want to detach this post from its current Studio draft without losing metrics or scripts?
+                Want to detach this post from its current Studio Script without losing stats or scripts?
               </span>
               <Button
                 type="button"
@@ -386,7 +386,7 @@ function ReconcileContentDialogBody({
                 onClick={() => setConfirmUnlink(true)}
               >
                 <Unlink className="size-3" />
-                Unlink Draft
+                Unlink Script
               </Button>
             </div>
           )}
@@ -398,7 +398,7 @@ function ReconcileContentDialogBody({
                 <span>Confirm unlinking this Instagram post?</span>
               </div>
               <p className="text-amber-900 dark:text-amber-300">
-                All synced Instagram content, historical AnalyticsSnapshots, leads, and the Studio script remain intact.
+                All synced Instagram posts, saved performance stats, enquiries, and the Studio Script remain intact.
               </p>
               <label className="flex items-center gap-2 cursor-pointer text-foreground">
                 <input
@@ -408,7 +408,7 @@ function ReconcileContentDialogBody({
                   className="size-3.5 rounded border-input accent-primary"
                 />
                 <span>
-                  Revert MasterContent status from Published if no other posts remain linked
+                  Revert Studio Script status from Published if no other posts remain linked
                 </span>
               </label>
               <div className="flex flex-wrap items-center gap-2">
@@ -441,7 +441,7 @@ function ReconcileContentDialogBody({
                 <Input
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Filter Studio drafts by title, topic, or pillar…"
+                  placeholder="Filter Studio Scripts by title, topic, or main topic…"
                   className="sm:max-w-xs"
                 />
                 <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
@@ -457,7 +457,7 @@ function ReconcileContentDialogBody({
 
               {filteredCandidates.length === 0 ? (
                 <div className="rounded-lg border border-dashed p-5 text-center text-xs text-muted-foreground">
-                  No matching Studio drafts found on this account. Create a project in Content Studio or mark this post as spontaneous.
+                  No matching Studio Scripts found on this account. Create a script in Content Studio or mark this post as a Spontaneous Post.
                 </div>
               ) : (
                 <div className="flex flex-col gap-2 max-h-64 overflow-y-auto pr-1">
@@ -552,7 +552,7 @@ function ReconcileContentDialogBody({
                     onChange={(e) => setMarkPublished(e.target.checked)}
                     className="size-3.5 rounded border-input accent-primary"
                   />
-                  <span>Update linked MasterContent workflow status to Published</span>
+                  <span>Update linked Studio Script workflow status to Published</span>
                 </label>
               )}
             </>
@@ -621,7 +621,7 @@ function ReconcileContentDialogBody({
                 disabled={submitting || loading}
                 onClick={() => void handleToggleStandalone(false)}
               >
-                Unmark Spontaneous
+                Unmark Spontaneous Post
               </Button>
             )}
           </div>
@@ -650,7 +650,7 @@ function ReconcileContentDialogBody({
               ) : (
                 <>
                   <Link2 className="size-3.5" />
-                  {post?.masterContentId ? "Update Link" : "Link to Studio Draft"}
+                  {post?.masterContentId ? "Update Link" : "Link to Studio Script"}
                 </>
               )}
             </Button>

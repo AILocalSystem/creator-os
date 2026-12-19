@@ -35,8 +35,8 @@ import {
 import type { InsightsProvider } from "@/lib/social/provider";
 
 const LinkContentSchema = z.object({
-  contentId: z.string().trim().min(1, "Content ID is required"),
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  contentId: z.string().trim().min(1, "Post ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   allowMultipleSamePlatformLinks: z.boolean().optional().default(false),
   markMasterContentPublished: z.boolean().optional().default(false),
 });

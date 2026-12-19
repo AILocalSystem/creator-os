@@ -27,6 +27,7 @@ import {
 } from "@/app/studio/calendar/actions";
 import type { CalendarWorkspaceItem } from "@/lib/calendar/queries";
 import { PLANNER_FORMAT_LABELS } from "@/lib/studio/constants";
+import { isPastPlannedDate } from "@/lib/studio/schema";
 
 function getStudioHref(item: CalendarWorkspaceItem): string {
   if (!item.scriptPackage && !item.script && item.sourceKind === "recommendation") {
@@ -97,6 +98,10 @@ function SlotInspectorDrawerBody({
   const isRejected = item.status === "rejected";
   const isPublished = item.status === "published";
   const isPlanned = item.plannedFor !== null;
+  const isPastPlanned = isPastPlannedDate({
+    plannedFor: item.plannedFor,
+    status: item.status,
+  });
   const hookPreview =
     item.scriptPackage?.sections[0]?.text ?? item.hook ?? item.coreIdea ?? null;
   const captionPreview = item.publishingAssets?.caption ?? null;
@@ -239,6 +244,31 @@ function SlotInspectorDrawerBody({
             </div>
           )}
         </div>
+
+        {isPastPlanned && (
+          <div className="rounded-lg border border-amber-400/70 bg-amber-50/60 p-3 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="flex items-start gap-2">
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+              <span>
+                Planned date has passed. If you already published this on Instagram:
+              </span>
+            </div>
+            <div className="flex flex-wrap items-center gap-3 pl-6">
+              <Link
+                href="/accounts"
+                className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+              >
+                Sync Instagram
+              </Link>
+              <Link
+                href="/analytics?tab=reconcile"
+                className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+              >
+                Link Post to Script
+              </Link>
+            </div>
+          </div>
+        )}
 
         {item.needsReApproval && (
           <div className="rounded-lg border border-amber-400/70 bg-amber-50/60 p-3 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">

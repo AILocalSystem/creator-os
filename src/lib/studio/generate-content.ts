@@ -16,6 +16,7 @@ import {
   type StudioReviewStatus,
   type StudioSourceKind,
 } from "@/lib/studio/constants";
+import { resolveExperimentStudioContext } from "@/lib/intelligence/experiment-studio-context";
 import {
   loadStudioAccountLearningContext,
   type StudioAccountLearningContext,
@@ -293,6 +294,9 @@ export async function createManualContentDraft(
     coreIdea?: string | null;
     format?: PlannerContentFormat;
     seriesOrCampaign?: string | null;
+    experimentId?: string | null;
+    sourcePostId?: string | null;
+    sourceContext?: SourceRecommendationContext | null;
   }
 ): Promise<StudioContentItem> {
   const brief = StudioBriefSchema.parse({
@@ -313,6 +317,16 @@ export async function createManualContentDraft(
   const resolvedTopic = extras?.topic?.trim() || title?.trim() || null;
   const resolvedFormat = normalizePlannerFormat(extras?.format ?? brief.format);
 
+  let resolvedSourceContext: SourceRecommendationContext | null = null;
+  if (extras?.sourceContext) {
+    resolvedSourceContext = SourceRecommendationContextSchema.parse(extras.sourceContext);
+  } else if (extras?.experimentId?.trim() || extras?.sourcePostId?.trim()) {
+    resolvedSourceContext = await resolveExperimentStudioContext(accountId, {
+      experimentId: extras.experimentId,
+      sourcePostId: extras.sourcePostId,
+    });
+  }
+
   const created = await db.masterContent.create({
     data: {
       accountId,
@@ -324,7 +338,9 @@ export async function createManualContentDraft(
       status: "idea",
       format: resolvedFormat,
       sourceKind: "manual",
-      sourceContextJson: null,
+      sourceContextJson: resolvedSourceContext
+        ? JSON.stringify(resolvedSourceContext)
+        : null,
       briefJson: JSON.stringify(brief),
       scriptPackageJson: null,
       publishingAssetsJson: null,
@@ -434,7 +450,7 @@ export async function generateFullScriptForMasterContent(
         });
         return {
           ok: false,
-          error: err.message,
+          error: err.message.replace(/gemini\s+quota/gi, "AI usage limit"),
           code: "quota_exceeded",
         };
       }
@@ -619,7 +635,7 @@ export async function regenerateScriptSectionForMasterContent(
         });
         return {
           ok: false,
-          error: err.message,
+          error: err.message.replace(/gemini\s+quota/gi, "AI usage limit"),
           code: "quota_exceeded",
         };
       }
@@ -837,7 +853,7 @@ export async function regenerateCaptionForMasterContent(
         });
         return {
           ok: false,
-          error: err.message,
+          error: err.message.replace(/gemini\s+quota/gi, "AI usage limit"),
           code: "quota_exceeded",
         };
       }

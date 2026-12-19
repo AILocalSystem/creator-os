@@ -1,11 +1,13 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
 import { syncInstagram, disconnectInstagram, type SyncOutcome } from "@/app/accounts/actions";
+import { formatIstTimestamp } from "@/lib/display";
 import type {
   ConnectionIssue,
   EffectiveAccountStatus,
@@ -61,32 +63,16 @@ const STATUS_BADGE_CONFIG: Record<
   error: { label: "Error", variant: "destructive" },
 };
 
-function formatUtcTimestamp(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return (
-    new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone: "UTC",
-    }).format(date) + " UTC"
-  );
-}
-
 function renderStatusNotice(account: SerializedInstagramAccount) {
   if (account.isDemo) {
     return (
       <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
-        Seeded demo account for exploring Creator OS workflows. Live Instagram sync and AI batch runs are disabled on demo accounts.
+        Sample demo profile for exploring Creator OS workflows. Live Instagram sync and AI analysis runs are disabled on demo profiles.
       </div>
     );
   }
 
-  const expiryText = account.tokenExpiresAt ? formatUtcTimestamp(account.tokenExpiresAt) : null;
+  const expiryText = formatIstTimestamp(account.tokenExpiresAt);
 
   if (account.effectiveStatus === "expired") {
     return (
@@ -150,9 +136,32 @@ function renderSyncRunBadge(status: string) {
   return <Badge variant="outline">Running</Badge>;
 }
 
+function NextStepLinks() {
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1.5 pt-1 text-xs">
+      <Link href="/today" className="underline underline-offset-2 text-foreground font-medium">
+        Review Enquiries &amp; Attention in Today →
+      </Link>
+      <Link
+        href="/analytics?tab=reconcile"
+        className="underline underline-offset-2 text-foreground font-medium"
+      >
+        Link Newly Published Posts in Analytics →
+      </Link>
+      <Link href="/opportunities" className="underline underline-offset-2 text-foreground font-medium">
+        See Next Content Ideas →
+      </Link>
+    </div>
+  );
+}
+
 export function InstagramAccountCard({ account }: { account: SerializedInstagramAccount }) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<SyncOutcome | null>(null);
+  const [analysisCompleted, setAnalysisCompleted] = useState<{
+    analyzed: number;
+    leadsCreated: number;
+  } | null>(null);
   const badge = STATUS_BADGE_CONFIG[account.effectiveStatus];
 
   return (
@@ -162,9 +171,9 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
           <div className="flex items-center gap-2">
             <CardTitle>@{account.username}</CardTitle>
             {account.isDemo ? (
-              <Badge variant="outline">Demo (Seeded)</Badge>
+              <Badge variant="outline">Demo Profile</Badge>
             ) : (
-              <Badge variant="outline">Real Account</Badge>
+              <Badge variant="outline">Connected Profile</Badge>
             )}
           </div>
           {account.displayName && (
@@ -198,10 +207,10 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className="text-sm text-muted-foreground flex flex-col gap-0.5">
-          <span>Account type: {account.accountType ?? "unknown"}</span>
-          <span>Account ID: {account.platformAccountId}</span>
+          <span>Profile type: {account.accountType ?? "Creator"}</span>
+          <span>Instagram ID: {account.platformAccountId}</span>
           {!account.isDemo && account.tokenExpiresAt && account.effectiveStatus === "connected" && (
-            <span>Token valid until: {formatUtcTimestamp(account.tokenExpiresAt)}</span>
+            <span>Connection valid until: {formatIstTimestamp(account.tokenExpiresAt)}</span>
           )}
         </div>
 
@@ -209,25 +218,25 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
 
         {!account.isDemo && !account.hasInsightsPermission && account.effectiveStatus === "connected" && (
           <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
-            Instagram Insights scope (<code className="font-mono">instagram_business_manage_insights</code>) is not granted yet. Reconnect Instagram to fetch live views, reach, shares, saves, and watch time.
+            Instagram Insights permission isn&apos;t enabled yet. Reconnect Instagram to fetch live views, reach, shares, saves, and watch time.
           </div>
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
           <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-foreground">Last sync</span>
+              <span className="font-medium text-foreground">Sync History</span>
               {account.lastSyncRun ? renderSyncRunBadge(account.lastSyncRun.status) : null}
             </div>
             {account.lastSyncRun ? (
               <>
                 <span className="text-muted-foreground">
-                  {formatUtcTimestamp(account.lastSyncRun.finishedAt ?? account.lastSyncRun.startedAt)}
+                  {formatIstTimestamp(account.lastSyncRun.finishedAt ?? account.lastSyncRun.startedAt)}
                 </span>
                 {account.lastSyncRun.status === "success" && (
                   <span className="text-muted-foreground">
-                    {account.lastSyncRun.objectsFetched} object
-                    {account.lastSyncRun.objectsFetched === 1 ? "" : "s"} fetched
+                    {account.lastSyncRun.objectsFetched} item
+                    {account.lastSyncRun.objectsFetched === 1 ? "" : "s"} synced
                   </span>
                 )}
                 {account.lastSyncRun.status === "error" && account.lastSyncRun.errorMessage && (
@@ -235,19 +244,19 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
                 )}
               </>
             ) : (
-              <span className="text-muted-foreground">No sync runs recorded yet.</span>
+              <span className="text-muted-foreground">No sync history yet.</span>
             )}
           </div>
 
           <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
-              <span className="font-medium text-foreground">Last AI analysis</span>
+              <span className="font-medium text-foreground">Last Comment Analysis</span>
               {account.lastAnalysisRun ? renderSyncRunBadge(account.lastAnalysisRun.status) : null}
             </div>
             {account.lastAnalysisRun ? (
               <>
                 <span className="text-muted-foreground">
-                  {formatUtcTimestamp(
+                  {formatIstTimestamp(
                     account.lastAnalysisRun.finishedAt ?? account.lastAnalysisRun.startedAt
                   )}
                 </span>
@@ -271,7 +280,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               <span className="text-muted-foreground">
                 {account.unanalyzedCount > 0
                   ? `${account.unanalyzedCount} unanalyzed comments waiting.`
-                  : "No in-app analysis runs recorded yet."}
+                  : "No comment analysis runs recorded yet."}
               </span>
             )}
           </div>
@@ -284,14 +293,14 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
             {account.lastInsightsRun ? (
               <>
                 <span className="text-muted-foreground">
-                  {formatUtcTimestamp(
+                  {formatIstTimestamp(
                     account.lastInsightsRun.finishedAt ?? account.lastInsightsRun.startedAt
                   )}
                 </span>
                 <span className="text-muted-foreground">
                   {account.lastInsightsRun.syncType === "insights_account"
-                    ? `${account.lastInsightsRun.objectsFetched} account day(s)`
-                    : `${account.lastInsightsRun.objectsFetched} post(s)`}
+                    ? `${account.lastInsightsRun.objectsFetched} daily insight${account.lastInsightsRun.objectsFetched === 1 ? "" : "s"} synced`
+                    : `${account.lastInsightsRun.objectsFetched} post${account.lastInsightsRun.objectsFetched === 1 ? "" : "s"} synced`}
                 </span>
                 {account.lastInsightsRun.status === "error" &&
                   account.lastInsightsRun.errorMessage && (
@@ -303,7 +312,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
             ) : (
               <span className="text-muted-foreground">
                 {account.isDemo
-                  ? "Seeded historical snapshots."
+                  ? "Sample historical insights."
                   : account.hasInsightsPermission
                     ? "No Insights refresh run yet."
                     : "Reconnect Instagram to enable."}
@@ -326,6 +335,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               accountId={account.id}
               username={account.username}
               initialUnanalyzedCount={account.unanalyzedCount}
+              onAnalysisComplete={(summary) => setAnalysisCompleted(summary)}
             />
           )}
           {(account.needsReconnect || (!account.isDemo && !account.hasInsightsPermission)) && (
@@ -352,6 +362,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
               onClick={() =>
                 startTransition(async () => {
                   setResult(null);
+                  setAnalysisCompleted(null);
                   await disconnectInstagram(account.id);
                 })
               }
@@ -361,13 +372,30 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
           )}
         </div>
 
+        {analysisCompleted && (
+          <div className="text-sm rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 flex flex-col gap-1.5">
+            <span>
+              Analyzed {analysisCompleted.analyzed} comment
+              {analysisCompleted.analyzed === 1 ? "" : "s"}
+              {analysisCompleted.leadsCreated > 0
+                ? ` and found ${analysisCompleted.leadsCreated} business enquir${analysisCompleted.leadsCreated === 1 ? "y" : "ies"}`
+                : ""}
+              .
+            </span>
+            <NextStepLinks />
+          </div>
+        )}
+
         {result && (
-          <div className="text-sm rounded-md border p-2.5 flex flex-col gap-2">
+          <div className="text-sm rounded-md border p-3 flex flex-col gap-2">
             {result.status === "success" && (
-              <span>
-                Synced {result.contentSynced} posts/reels and {result.commentsSynced} comments across{" "}
-                {result.contentProcessed} content items.
-              </span>
+              <div className="flex flex-col gap-1.5">
+                <span>
+                  Synced {result.contentSynced} posts/reels and {result.commentsSynced} comments across{" "}
+                  {result.contentProcessed} content items.
+                </span>
+                <NextStepLinks />
+              </div>
             )}
             {result.status === "auth_failed" && (
               <div className="flex flex-col gap-2 text-destructive">

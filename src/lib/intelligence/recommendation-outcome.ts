@@ -69,8 +69,8 @@ function formatPctDelta(deltaPct: number | null): string | null {
 
 function formatPpDelta(ppDiff: number | null): string | null {
   if (!isFiniteNumber(ppDiff)) return null;
-  if (Math.abs(ppDiff) < 0.05) return "0.0 pp vs baseline";
-  return `${ppDiff > 0 ? "+" : ""}${ppDiff.toFixed(1)} pp vs baseline`;
+  if (Math.abs(ppDiff) < 0.05) return "0.0 pts vs baseline";
+  return `${ppDiff > 0 ? "+" : ""}${ppDiff.toFixed(1)} pts vs baseline`;
 }
 
 function evaluateVolumeMetric(params: {

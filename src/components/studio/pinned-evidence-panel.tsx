@@ -63,7 +63,9 @@ export function PinnedEvidencePanel({
   sourceContext: SourceRecommendationContext | null;
   compact?: boolean;
 }) {
-  if (sourceKind !== "recommendation" || !sourceContext) {
+  const isAnalyticsContext = sourceKind === "manual" && Boolean(sourceContext);
+
+  if (!sourceContext) {
     return (
       <Card>
         <CardHeader>
@@ -101,16 +103,24 @@ export function PinnedEvidencePanel({
       <CardHeader className="gap-2 min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <CardTitle className="text-base flex items-center gap-2">
-            <MessageSquareQuote className="size-4 text-muted-foreground shrink-0" />
-            Pinned Audience Evidence
+            {isAnalyticsContext ? (
+              <FlaskConical className="size-4 text-muted-foreground shrink-0" />
+            ) : (
+              <MessageSquareQuote className="size-4 text-muted-foreground shrink-0" />
+            )}
+            {isAnalyticsContext
+              ? "Saved Experiment & Baseline Context"
+              : "Pinned Audience Evidence"}
           </CardTitle>
           <Badge variant="outline" className="text-muted-foreground">
             <Lock />
-            Immutable Snapshot
+            {isAnalyticsContext ? "Saved Baseline" : "Saved Evidence"}
           </Badge>
         </div>
         <CardDescription>
-          Captured from Next Content Ideas at draft creation — never overwritten by script edits.
+          {isAnalyticsContext
+            ? "Captured from Analytics at draft creation — never overwritten by script edits."
+            : "Captured from Next Content Ideas at draft creation — never overwritten by script edits."}
         </CardDescription>
       </CardHeader>
 
@@ -175,7 +185,7 @@ export function PinnedEvidencePanel({
         {sourceContext.evidenceBasis && (
           <div className="rounded-md bg-muted p-3 text-sm min-w-0 break-words">
             <div className="text-xs font-medium text-muted-foreground mb-1">
-              What the audience evidence shows
+              {isAnalyticsContext ? "Analytics origin" : "What the audience evidence shows"}
             </div>
             <p className="leading-relaxed">{sourceContext.evidenceBasis}</p>
           </div>
@@ -218,9 +228,57 @@ export function PinnedEvidencePanel({
             {perf.availability === "limited" ||
             perf.matchedPostCount === 0 ||
             sourceContext.confidenceLevel === "limited" ? (
-              <div className="rounded border border-amber-200 bg-amber-50/60 px-2.5 py-2 text-amber-950 dark:border-amber-900 dark:bg-amber-950/25 dark:text-amber-200 leading-relaxed break-words">
-                <span className="font-medium">Limited past performance history: </span>
-                {perf.summaryText}
+              <div className="flex flex-col gap-2">
+                <div className="rounded border border-amber-200 bg-amber-50/60 px-2.5 py-2 text-amber-950 dark:border-amber-900 dark:bg-amber-950/25 dark:text-amber-200 leading-relaxed break-words">
+                  <span className="font-medium">
+                    {isAnalyticsContext
+                      ? "Baseline snapshot: "
+                      : "Limited past performance history: "}
+                  </span>
+                  {perf.summaryText}
+                </div>
+                {isAnalyticsContext &&
+                  (perf.medianViews !== null ||
+                    perf.usualMedianViews !== null ||
+                    perf.medianSaveRateByReach !== null) && (
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="rounded bg-background border p-2 min-w-0">
+                        <div className="text-[11px] text-muted-foreground">
+                          Baseline Views
+                        </div>
+                        <div className="font-mono text-sm font-semibold tabular-nums">
+                          {formatWholeNumber(perf.medianViews ?? perf.usualMedianViews)}
+                        </div>
+                      </div>
+                      <div className="rounded bg-background border p-2 min-w-0">
+                        <div className="text-[11px] text-muted-foreground">
+                          Baseline Save Rate
+                        </div>
+                        <div className="font-mono text-sm font-semibold tabular-nums">
+                          {formatPercent(
+                            perf.medianSaveRateByReach ?? perf.usualMedianSaveRateByReach,
+                            2
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                {perf.supportingPosts.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5">
+                    {perf.supportingPosts.map((sp) => (
+                      <Link
+                        key={sp.id}
+                        href={`/analytics/${sp.id}`}
+                        className="inline-flex max-w-full items-center gap-1 rounded border bg-background px-2 py-0.5 text-[11px] hover:bg-muted transition-colors whitespace-normal text-left break-words"
+                      >
+                        <span className="font-medium break-words">
+                          {sp.snippet || "View post"}
+                        </span>
+                        <ArrowUpRight className="size-3 shrink-0 text-muted-foreground" />
+                      </Link>
+                    ))}
+                  </div>
+                )}
               </div>
             ) : (
               <>
@@ -241,7 +299,7 @@ export function PinnedEvidencePanel({
                     </div>
                   </div>
                   <div className="rounded bg-background border p-2 min-w-0">
-                    <div className="text-[11px] text-muted-foreground">Median ER (Reach)</div>
+                    <div className="text-[11px] text-muted-foreground">Median Engagement Rate</div>
                     <div className="font-mono text-sm font-semibold tabular-nums">
                       {formatPercent(perf.medianEngagementRateByReach, 1)}
                     </div>
@@ -286,9 +344,11 @@ export function PinnedEvidencePanel({
               <span className="font-semibold text-foreground">
                 Business Enquiry Evidence
               </span>
-              <Badge variant="outline" className="font-mono text-[11px]">
-                Relevance {biz.demandBusinessRelevance}
-              </Badge>
+              {biz.demandBusinessRelevance > 0 && (
+                <Badge variant="outline" className="font-mono text-[11px]">
+                  Relevance {biz.demandBusinessRelevance}
+                </Badge>
+              )}
             </div>
             <p className="leading-relaxed text-foreground break-words">
               {biz.summaryText}
@@ -314,11 +374,15 @@ export function PinnedEvidencePanel({
           experiment) && (
           <div className="flex flex-col gap-2.5 rounded-md border-l-2 border-indigo-600 bg-indigo-50/40 p-3 text-sm dark:border-indigo-400 dark:bg-indigo-950/20 min-w-0">
             <div className="text-xs font-medium text-indigo-900 dark:text-indigo-200">
-              Creator OS suggests — angle &amp; hook (creative, not an audience quote)
+              {isAnalyticsContext
+                ? "Experiment Hypothesis & Baseline Direction"
+                : "Creator OS suggests — angle & hook (creative, not an audience quote)"}
             </div>
             {sourceContext.suggestedAngle && (
               <div className="min-w-0 break-words">
-                <span className="text-xs text-muted-foreground block">Angle</span>
+                <span className="text-xs text-muted-foreground block">
+                  {isAnalyticsContext ? "What to create" : "Angle"}
+                </span>
                 <p>{sourceContext.suggestedAngle}</p>
               </div>
             )}

@@ -89,8 +89,8 @@ export function PerformanceTrendChart({
             </CardTitle>
             <CardDescription>
               {hasDailyViews
-                ? "Official Meta daily Account Insights (metric_type=time_series)."
-                : "Official Meta daily Account Insights (metric_type=time_series). Daily Views are only shown when Meta returns daily time-series values."}
+                ? "Official Instagram daily reach and views."
+                : "Official Instagram daily reach. Daily views are shown when Instagram returns daily values."}
             </CardDescription>
           </div>
           <div className="flex flex-wrap items-center gap-3 text-xs text-muted-foreground">

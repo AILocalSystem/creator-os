@@ -1,6 +1,7 @@
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { StudioCreationForm } from "@/components/studio/studio-creation-form";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
+import { resolveExperimentStudioContext } from "@/lib/intelligence/experiment-studio-context";
 import {
   loadStudioAccountLearningContext,
   type StudioAccountLearningContext,
@@ -38,6 +39,8 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
   const prefillTopic = readSingleParam(searchParams.topic);
   const prefillPillar = readSingleParam(searchParams.pillar);
   const prefillObjective = readSingleParam(searchParams.objective);
+  const prefillExperimentId = readSingleParam(searchParams.experimentId);
+  const prefillSourcePostId = readSingleParam(searchParams.sourcePostId);
   const rawPrefillAccountId = readSingleParam(searchParams.accountId);
   const prefillAccountId =
     rawPrefillAccountId &&
@@ -45,14 +48,36 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
       ? rawPrefillAccountId
       : undefined;
 
+  const previewAccountId =
+    prefillAccountId ??
+    (instagramAccounts.length === 1 ? instagramAccounts[0].id : undefined);
+
+  const experimentSourceContext =
+    !existingDraft &&
+    previewAccountId &&
+    (prefillExperimentId || prefillSourcePostId)
+      ? await resolveExperimentStudioContext(previewAccountId, {
+          experimentId: prefillExperimentId,
+          sourcePostId: prefillSourcePostId,
+        })
+      : null;
+
   const initialPrefill =
     !existingDraft &&
-    (prefillTopic || prefillPillar || prefillObjective || prefillAccountId)
+    (prefillTopic ||
+      prefillPillar ||
+      prefillObjective ||
+      prefillAccountId ||
+      prefillExperimentId ||
+      prefillSourcePostId)
       ? {
           topic: prefillTopic,
           pillar: prefillPillar,
           objective: prefillObjective,
           accountId: prefillAccountId,
+          experimentId: prefillExperimentId,
+          sourcePostId: prefillSourcePostId,
+          experimentSourceContext,
         }
       : undefined;
 

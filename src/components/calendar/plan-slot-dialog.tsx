@@ -14,7 +14,11 @@ import {
   toZonedDateKey,
   toZonedTimeKey,
 } from "@/lib/calendar/timezone";
-import { PLANNER_FORMAT_LABELS } from "@/lib/studio/constants";
+import {
+  PIPELINE_STATUS_LABELS,
+  PLANNER_FORMAT_LABELS,
+  type ContentPipelineStatus,
+} from "@/lib/studio/constants";
 import type { StudioContentItem } from "@/lib/studio/schema";
 
 export interface PlanSlotConflictItem {
@@ -288,7 +292,7 @@ function PlanSlotDialogBody({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="plan-slot-pillar" className="text-xs font-medium text-muted-foreground">
-                Content Pillar (optional)
+                Main Topic (optional)
               </label>
               <Input
                 id="plan-slot-pillar"
@@ -315,7 +319,7 @@ function PlanSlotDialogBody({
               <span className="font-medium text-foreground">
                 {isApproved
                   ? "Saving sets status to Scheduled (approved + planned)"
-                  : `Saving keeps status as ${item.status} and adds a tentative plan on the calendar`}
+                  : `Saving keeps status as ${PIPELINE_STATUS_LABELS[item.status as ContentPipelineStatus] ?? "Idea"} and adds a tentative plan on the calendar`}
               </span>
               <span className="text-muted-foreground">
                 {isApproved

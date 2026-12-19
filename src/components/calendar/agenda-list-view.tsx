@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
   Archive,
@@ -157,7 +158,19 @@ export function AgendaListView({
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href="/accounts"
+                      className="text-xs font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                    >
+                      Sync Instagram
+                    </Link>
+                    <Link
+                      href="/analytics?tab=reconcile"
+                      className="text-xs font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                    >
+                      Link Post to Script
+                    </Link>
                     <Button
                       type="button"
                       size="xs"

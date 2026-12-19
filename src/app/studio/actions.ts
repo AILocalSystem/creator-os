@@ -29,30 +29,32 @@ const CreateManualStudioContentSchema = z.object({
   seriesOrCampaign: z.string().trim().max(120).optional().nullable(),
   format: z.enum(PLANNER_CONTENT_FORMATS).optional(),
   coreIdea: z.string().trim().max(1000).optional().nullable(),
+  experimentId: z.string().trim().max(160).optional().nullable(),
+  sourcePostId: z.string().trim().max(160).optional().nullable(),
   brief: StudioBriefPatchSchema.optional(),
   generateNow: z.boolean().optional(),
 });
 
 const GenerateFullScriptSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   briefOverride: StudioBriefPatchSchema.optional(),
   includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateSectionSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   sectionKey: z.enum(SCRIPT_SECTION_KEYS),
   instruction: z.string().trim().max(400).optional(),
   includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateCaptionSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   includeAccountLearning: z.boolean().optional(),
 });
 
 const SaveStudioDraftSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   expectedUpdatedAt: z.string().optional().nullable(),
   patch: z.object({
     title: z.string().trim().min(1, "Title cannot be empty").max(160).optional(),
@@ -85,7 +87,7 @@ const SaveStudioDraftSchema = z.object({
 });
 
 const SetStudioReviewSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   decision: z.enum(["approve", "request_changes"]),
 });
 
@@ -135,6 +137,8 @@ export async function createManualStudioContentAction(
         coreIdea: data.coreIdea ?? null,
         format: data.format,
         seriesOrCampaign: data.seriesOrCampaign ?? null,
+        experimentId: data.experimentId ?? null,
+        sourcePostId: data.sourcePostId ?? null,
       }
     );
 

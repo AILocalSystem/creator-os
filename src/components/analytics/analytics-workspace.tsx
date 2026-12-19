@@ -8,12 +8,15 @@ import {
   ArrowRight,
   BarChart3,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Film,
   Image as ImageIcon,
   Layers,
   Link2,
   Loader2,
   RefreshCw,
+  SlidersHorizontal,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -115,7 +118,7 @@ const LINK_FILTER_LABELS: Record<AnalyticsLinkFilter, string> = {
   all: "All link states",
   linked: "Linked to Studio",
   unlinked: "Unlinked",
-  standalone: "Standalone / Spontaneous",
+  standalone: "Spontaneous Post",
 };
 
 const TIER_FILTER_LABELS: Record<AnalyticsTierFilter, string> = {
@@ -212,6 +215,7 @@ export function AnalyticsWorkspace({
   );
   const [sortBy, setSortBy] = useState<ContentSortKey>("newest");
   const [reconcileContentId, setReconcileContentId] = useState<string | null>(null);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const igAccounts = useMemo(
     () => accounts.filter((a) => a.platform === "instagram"),
@@ -379,13 +383,17 @@ export function AnalyticsWorkspace({
     return copy;
   }, [data.rows, sortBy]);
 
-  const hasNonDefaultFilters =
-    filters.range !== "30d" ||
-    filters.format !== "all" ||
-    filters.pillar !== "all" ||
-    filters.linkStatus !== "all" ||
-    filters.performanceTier !== "all" ||
-    filters.accountId !== "all";
+  const activeFilterCount = [
+    filters.range !== "30d",
+    filters.format !== "all",
+    filters.pillar !== "all",
+    filters.linkStatus !== "all",
+    filters.performanceTier !== "all",
+    filters.accountId !== "all",
+  ].filter(Boolean).length;
+  const hasNonDefaultFilters = activeFilterCount > 0;
+  const showGlobalFilterBar =
+    filters.tab !== "intelligence" && filters.tab !== "readiness";
 
   const { kpis } = data;
 
@@ -504,185 +512,236 @@ export function AnalyticsWorkspace({
 
         {refreshOutcome && renderRefreshOutcomeNotice(refreshOutcome)}
 
-        {/* Filter Bar */}
-        <div className="rounded-xl border bg-card p-3 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
-          <div className="w-full sm:w-auto">
-            <Select
-              value={filters.range}
-              onValueChange={(v) => {
-                if (v) updateSearchParams({ range: v as AnalyticsDateRange });
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-36" size="sm" aria-label="Date range">
-                <SelectValue>
-                  {(v: string | null) =>
-                    v && v in RANGE_LABELS ? RANGE_LABELS[v as AnalyticsDateRange] : "Range"
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(RANGE_LABELS) as AnalyticsDateRange[]).map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {RANGE_LABELS[key]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full sm:w-auto">
-            <Select
-              value={filters.format}
-              onValueChange={(v) => {
-                if (v) updateSearchParams({ format: v });
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-36" size="sm" aria-label="Format filter">
-                <SelectValue>
-                  {(v: string | null) =>
-                    !v || v === "all" ? "All formats" : formatContentFormatLabel(null, v)
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All formats</SelectItem>
-                {data.availableFormats.map((fmt) => (
-                  <SelectItem key={fmt} value={fmt}>
-                    {formatContentFormatLabel(null, fmt)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full sm:w-auto">
-            <Select
-              value={filters.pillar}
-              onValueChange={(v) => {
-                if (v) updateSearchParams({ pillar: v });
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Main Topic filter">
-                <SelectValue>
-                  {(v: string | null) => (!v || v === "all" ? "All main topics" : v)}
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All main topics</SelectItem>
-                {data.availablePillars.map((pillar) => (
-                  <SelectItem key={pillar} value={pillar}>
-                    {pillar}
-                  </SelectItem>
-                ))}
-                <SelectItem value="Unassigned">Unassigned</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full sm:w-auto">
-            <Select
-              value={filters.linkStatus}
-              onValueChange={(v) => {
-                if (v) updateSearchParams({ linkStatus: v as AnalyticsLinkFilter });
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Link status filter">
-                <SelectValue>
-                  {(v: string | null) =>
-                    v && v in LINK_FILTER_LABELS
-                      ? LINK_FILTER_LABELS[v as AnalyticsLinkFilter]
-                      : "All link states"
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(LINK_FILTER_LABELS) as AnalyticsLinkFilter[]).map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {LINK_FILTER_LABELS[key]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          <div className="w-full sm:w-auto">
-            <Select
-              value={filters.performanceTier}
-              onValueChange={(v) => {
-                if (v) {
-                  updateSearchParams({ performanceTier: v as AnalyticsTierFilter });
-                }
-              }}
-            >
-              <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Performance tier filter">
-                <SelectValue>
-                  {(v: string | null) =>
-                    v && v in TIER_FILTER_LABELS
-                      ? TIER_FILTER_LABELS[v as AnalyticsTierFilter]
-                      : "All tiers"
-                  }
-                </SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {(Object.keys(TIER_FILTER_LABELS) as AnalyticsTierFilter[]).map((key) => (
-                  <SelectItem key={key} value={key}>
-                    {TIER_FILTER_LABELS[key]}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-
-          {accounts.length > 1 && (
-            <div className="w-full sm:w-auto">
-              <Select
-                value={filters.accountId}
-                onValueChange={(v) => {
-                  if (v) updateSearchParams({ accountId: v });
-                }}
+        {/* Filter Bar (hidden on What's Working? and Organize Past Posts which have their own scoped controls) */}
+        {showGlobalFilterBar && (
+          <div className="rounded-xl border bg-card p-3 flex flex-col gap-2.5">
+            <div className="flex items-center justify-between gap-2 md:hidden">
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                aria-expanded={showMobileFilters}
+                onClick={() => setShowMobileFilters((prev) => !prev)}
+                className="gap-1.5"
               >
-                <SelectTrigger className="w-full sm:w-44" size="sm" aria-label="Account filter">
-                  <SelectValue>
-                    {(v: string | null) => {
-                      if (!v || v === "all") return "All accounts";
-                      const found = accounts.find((a) => a.id === v);
-                      return found ? `@${found.username}` : v;
-                    }}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All accounts</SelectItem>
-                  {accounts.map((acc) => (
-                    <SelectItem key={acc.id} value={acc.id}>
-                      @{acc.username}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                <SlidersHorizontal className="size-3.5" />
+                <span>Filters</span>
+                {activeFilterCount > 0 && (
+                  <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+                    {activeFilterCount}
+                  </Badge>
+                )}
+                {showMobileFilters ? (
+                  <ChevronUp className="size-3.5" />
+                ) : (
+                  <ChevronDown className="size-3.5" />
+                )}
+              </Button>
+              {hasNonDefaultFilters && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    updateSearchParams({
+                      range: "30d",
+                      format: "all",
+                      pillar: "all",
+                      linkStatus: "all",
+                      performanceTier: "all",
+                      accountId: "all",
+                    })
+                  }
+                >
+                  Clear filters
+                </Button>
+              )}
             </div>
-          )}
 
-          {hasNonDefaultFilters && (
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              onClick={() =>
-                updateSearchParams({
-                  range: "30d",
-                  format: "all",
-                  pillar: "all",
-                  linkStatus: "all",
-                  performanceTier: "all",
-                  accountId: "all",
-                })
-              }
-              className="w-full sm:w-auto"
+            <div
+              className={`${
+                showMobileFilters ? "grid" : "hidden"
+              } grid-cols-2 md:flex md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5`}
             >
-              Clear filters
-            </Button>
-          )}
-        </div>
+              <div className="w-full md:w-auto">
+                <Select
+                  value={filters.range}
+                  onValueChange={(v) => {
+                    if (v) updateSearchParams({ range: v as AnalyticsDateRange });
+                  }}
+                >
+                  <SelectTrigger className="w-full md:w-36" size="sm" aria-label="Date range">
+                    <SelectValue>
+                      {(v: string | null) =>
+                        v && v in RANGE_LABELS ? RANGE_LABELS[v as AnalyticsDateRange] : "Range"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(RANGE_LABELS) as AnalyticsDateRange[]).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {RANGE_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="w-full md:w-auto">
+                <Select
+                  value={filters.format}
+                  onValueChange={(v) => {
+                    if (v) updateSearchParams({ format: v });
+                  }}
+                >
+                  <SelectTrigger className="w-full md:w-36" size="sm" aria-label="Format filter">
+                    <SelectValue>
+                      {(v: string | null) =>
+                        !v || v === "all" ? "All formats" : formatContentFormatLabel(null, v)
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All formats</SelectItem>
+                    {data.availableFormats.map((fmt) => (
+                      <SelectItem key={fmt} value={fmt}>
+                        {formatContentFormatLabel(null, fmt)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="w-full md:w-auto">
+                <Select
+                  value={filters.pillar}
+                  onValueChange={(v) => {
+                    if (v) updateSearchParams({ pillar: v });
+                  }}
+                >
+                  <SelectTrigger className="w-full md:w-44" size="sm" aria-label="Main Topic filter">
+                    <SelectValue>
+                      {(v: string | null) => (!v || v === "all" ? "All main topics" : v)}
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="all">All main topics</SelectItem>
+                    {data.availablePillars.map((pillar) => (
+                      <SelectItem key={pillar} value={pillar}>
+                        {pillar}
+                      </SelectItem>
+                    ))}
+                    <SelectItem value="Unassigned">Unassigned</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="w-full md:w-auto">
+                <Select
+                  value={filters.linkStatus}
+                  onValueChange={(v) => {
+                    if (v) updateSearchParams({ linkStatus: v as AnalyticsLinkFilter });
+                  }}
+                >
+                  <SelectTrigger className="w-full md:w-44" size="sm" aria-label="Link status filter">
+                    <SelectValue>
+                      {(v: string | null) =>
+                        v && v in LINK_FILTER_LABELS
+                          ? LINK_FILTER_LABELS[v as AnalyticsLinkFilter]
+                          : "All link states"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(LINK_FILTER_LABELS) as AnalyticsLinkFilter[]).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {LINK_FILTER_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="w-full md:w-auto">
+                <Select
+                  value={filters.performanceTier}
+                  onValueChange={(v) => {
+                    if (v) {
+                      updateSearchParams({ performanceTier: v as AnalyticsTierFilter });
+                    }
+                  }}
+                >
+                  <SelectTrigger className="w-full md:w-44" size="sm" aria-label="Performance tier filter">
+                    <SelectValue>
+                      {(v: string | null) =>
+                        v && v in TIER_FILTER_LABELS
+                          ? TIER_FILTER_LABELS[v as AnalyticsTierFilter]
+                          : "All tiers"
+                      }
+                    </SelectValue>
+                  </SelectTrigger>
+                  <SelectContent>
+                    {(Object.keys(TIER_FILTER_LABELS) as AnalyticsTierFilter[]).map((key) => (
+                      <SelectItem key={key} value={key}>
+                        {TIER_FILTER_LABELS[key]}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              {accounts.length > 1 && (
+                <div className="w-full md:w-auto">
+                  <Select
+                    value={filters.accountId}
+                    onValueChange={(v) => {
+                      if (v) updateSearchParams({ accountId: v });
+                    }}
+                  >
+                    <SelectTrigger className="w-full md:w-44" size="sm" aria-label="Account filter">
+                      <SelectValue>
+                        {(v: string | null) => {
+                          if (!v || v === "all") return "All accounts";
+                          const found = accounts.find((a) => a.id === v);
+                          return found ? `@${found.username}` : v;
+                        }}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">All accounts</SelectItem>
+                      {accounts.map((acc) => (
+                        <SelectItem key={acc.id} value={acc.id}>
+                          @{acc.username}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+
+              {hasNonDefaultFilters && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    updateSearchParams({
+                      range: "30d",
+                      format: "all",
+                      pillar: "all",
+                      linkStatus: "all",
+                      performanceTier: "all",
+                      accountId: "all",
+                    })
+                  }
+                  className="hidden md:inline-flex"
+                >
+                  Clear filters
+                </Button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* 6 Sub-Tabs */}
@@ -798,7 +857,8 @@ export function AnalyticsWorkspace({
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Interactions divided by people reached · n={kpis.medianErSampleCount}
+                Interactions divided by people reached · {kpis.medianErSampleCount}{" "}
+                {kpis.medianErSampleCount === 1 ? "post" : "posts"}
               </CardContent>
             </Card>
 
@@ -810,7 +870,7 @@ export function AnalyticsWorkspace({
                 </CardTitle>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
-                Reels only · n={kpis.avgViewsPerReelSampleCount} reels with views
+                Reels only · {kpis.avgViewsPerReelSampleCount} reels with views
               </CardContent>
             </Card>
 
@@ -823,7 +883,7 @@ export function AnalyticsWorkspace({
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground">
                 Comment-originated enquiries · {kpis.unlinkedQueueCount} unlinked ·{" "}
-                {kpis.standaloneCount} standalone
+                {kpis.standaloneCount} spontaneous
               </CardContent>
             </Card>
           </div>
@@ -960,7 +1020,7 @@ export function AnalyticsWorkspace({
                             {formatNullableInteger(p.avgViews)} avg views
                           </div>
                           <div className="text-muted-foreground">
-                            {formatNullablePercent(p.medianErByReach)} Eng. Rate
+                            {formatNullablePercent(p.medianErByReach)} Engagement Rate
                           </div>
                         </div>
                       </div>
@@ -994,11 +1054,11 @@ export function AnalyticsWorkspace({
                   <div className="rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
                     {kpis.unlinkedQueueCount} published post
                     {kpis.unlinkedQueueCount === 1 ? "" : "s"} in this range{" "}
-                    {kpis.unlinkedQueueCount === 1 ? "is" : "are"} not yet linked to a Studio draft or marked standalone.
+                    {kpis.unlinkedQueueCount === 1 ? "is" : "are"} not yet linked to a Studio Script or marked as a Spontaneous Post.
                   </div>
                 ) : (
                   <div className="rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
-                    All posts in this range are linked to scripts or marked standalone.
+                    All posts in this range are linked to scripts or marked as Spontaneous Posts.
                   </div>
                 )}
                 <div>
@@ -1143,7 +1203,7 @@ export function AnalyticsWorkspace({
                                       </Badge>
                                     </Link>
                                   ) : row.isStandalone ? (
-                                    <Badge variant="outline">Standalone</Badge>
+                                    <Badge variant="outline">Spontaneous Post</Badge>
                                   ) : (
                                     <>
                                       <Badge variant="outline" className="text-muted-foreground">
@@ -1375,7 +1435,7 @@ function MobilePostPerformanceCard({
               </Badge>
             </Link>
           ) : row.isStandalone ? (
-            <Badge variant="outline">Standalone</Badge>
+            <Badge variant="outline">Spontaneous Post</Badge>
           ) : (
             <>
               <Badge variant="outline" className="text-muted-foreground">

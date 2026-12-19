@@ -31,22 +31,8 @@ import {
   DEFAULT_CREATOR_TIMEZONE,
   formatZonedDateTime,
 } from "@/lib/calendar/timezone";
+import { formatIstTimestamp } from "@/lib/display";
 import type { StudioContentItem } from "@/lib/studio/schema";
-
-function formatUtcSavedTime(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  return (
-    new Intl.DateTimeFormat("en-US", {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-      timeZone: "UTC",
-    }).format(date) + " UTC"
-  );
-}
 
 export function ReviewAndSaveBar({
   savedItem,
@@ -75,9 +61,10 @@ export function ReviewAndSaveBar({
   const isRejected = savedItem.status === "rejected";
   const isPublished = savedItem.status === "published";
   const isApprovedOrScheduled =
-    savedItem.reviewStatus === "approved" ||
-    savedItem.status === "ready" ||
-    savedItem.status === "scheduled";
+    !isPublished &&
+    (savedItem.reviewStatus === "approved" ||
+      savedItem.status === "ready" ||
+      savedItem.status === "scheduled");
 
   const displayState = getCalendarDisplayState({
     status: savedItem.status,
@@ -140,7 +127,7 @@ export function ReviewAndSaveBar({
               </Badge>
             ) : (
               <span className="text-xs text-muted-foreground">
-                Saved {formatUtcSavedTime(savedItem.updatedAt)}
+                Saved {formatIstTimestamp(savedItem.updatedAt) ?? savedItem.updatedAt}
               </span>
             )}
           </div>
@@ -224,6 +211,7 @@ export function ReviewAndSaveBar({
                 isDirty ||
                 isBusy ||
                 isRejected ||
+                isPublished ||
                 savedItem.reviewStatus === "approved"
               }
               onClick={() => onSetReview("approve")}
@@ -245,7 +233,7 @@ export function ReviewAndSaveBar({
               type="button"
               size="sm"
               variant="outline"
-              disabled={!hasScriptPackage || isDirty || isBusy || isRejected}
+              disabled={!hasScriptPackage || isDirty || isBusy || isRejected || isPublished}
               onClick={() => onSetReview("request_changes")}
             >
               {busyAction === "request_changes" ? (
@@ -264,19 +252,47 @@ export function ReviewAndSaveBar({
         </div>
 
         {isApprovedOrScheduled && (
-          <div
-            role="note"
-            className="rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-          >
-            <AlertTriangle className="size-4 shrink-0 mt-0.5" />
-            <span>
-              <strong>Post-approval edit rule:</strong> Modifying script sections, regenerating the script/section/caption, or editing publishing assets resets review status to{" "}
-              <strong>In Review</strong>
-              {plannedSlotLabel
-                ? ` (Planned · Needs Re-Approval on the calendar), while keeping your planned slot (${plannedSlotLabel}) intact.`
-                : " until re-approved."}
-            </span>
-          </div>
+          <>
+            <div
+              role="note"
+              className="rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            >
+              <AlertTriangle className="size-4 shrink-0 mt-0.5" />
+              <span>
+                <strong>Post-approval edit rule:</strong> Modifying script sections, regenerating the script/section/caption, or editing publishing assets resets review status to{" "}
+                <strong>In Review</strong>
+                {plannedSlotLabel
+                  ? ` (Planned · Needs Re-Approval on the calendar), while keeping your planned slot (${plannedSlotLabel}) intact.`
+                  : " until re-approved."}
+              </span>
+            </div>
+
+            <div className="rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs flex flex-col gap-1.5">
+              <div className="font-semibold text-foreground">
+                Published this on Instagram?
+              </div>
+              <ol className="list-decimal pl-4 space-y-1 text-muted-foreground">
+                <li>Publish manually on Instagram.</li>
+                <li>
+                  <Link
+                    href="/accounts"
+                    className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                  >
+                    Sync latest Instagram posts
+                  </Link>
+                </li>
+                <li>
+                  <Link
+                    href="/analytics?tab=reconcile"
+                    className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground"
+                  >
+                    Link published post to this script
+                  </Link>
+                </li>
+                <li>View results and learn from performance.</li>
+              </ol>
+            </div>
+          </>
         )}
 
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">

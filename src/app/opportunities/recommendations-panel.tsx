@@ -69,9 +69,9 @@ const SKIPPED_REASON_MESSAGE: Record<
   insufficient_demand_signal:
     "Not enough distinct, recurring audience demand yet (need at least 3 topics with 2+ comments each).",
   quota_exceeded:
-    "Gemini quota or rate limit was reached — wait a moment and try again.",
+    "AI usage limit reached — wait a moment and try again.",
   invalid_output:
-    "The AI output did not pass validation after retrying — please try again.",
+    "We couldn't generate clean ideas just now — please try again.",
 };
 
 const CONFIDENCE_META: Record<
@@ -499,16 +499,27 @@ export function RecommendationsPanel({
 
       {visibleItems.length === 0 && (
         <Card size="sm" className="bg-muted/15">
-          <CardContent className="py-6 text-center text-sm text-muted-foreground">
+          <CardContent className="py-6 text-center text-sm text-muted-foreground flex flex-col items-center gap-3">
             {activeTab === "active" && (
-              <span>
-                No active ideas yet for @{accountUsername}. Click{" "}
-                <span className="font-medium text-foreground">
-                  Generate Next Ideas
-                </span>{" "}
-                when you&apos;re ready — nothing calls AI automatically on page
-                load.
-              </span>
+              <>
+                <span>
+                  No active ideas yet for @{accountUsername}. Click{" "}
+                  <span className="font-medium text-foreground">
+                    Generate Next Ideas
+                  </span>{" "}
+                  when you&apos;re ready — ideas are only generated when you ask.
+                </span>
+                {readiness && readiness.recurringDemandCount < 3 && (
+                  <div className="flex flex-wrap items-center justify-center gap-3 text-xs font-medium text-foreground">
+                    <Link href="/accounts" className="underline underline-offset-2">
+                      Go to Instagram Setup →
+                    </Link>
+                    <Link href="/today" className="underline underline-offset-2">
+                      Analyze Comments in Today →
+                    </Link>
+                  </div>
+                )}
+              </>
             )}
             {activeTab === "saved" && (
               <span>No ideas have been saved to Studio yet.</span>
@@ -806,7 +817,7 @@ export function RecommendationsPanel({
                         </div>
                         <div className="rounded-md bg-muted/40 p-2 min-w-0">
                           <div className="text-[11px] text-muted-foreground">
-                            Median ER (Reach)
+                            Median Engagement Rate
                           </div>
                           <div className="font-mono text-sm font-semibold tabular-nums">
                             {formatPercent(perf.medianEngagementRateByReach, 1)}
@@ -837,7 +848,7 @@ export function RecommendationsPanel({
                             {perf.matchedPostCount}
                           </div>
                           <div className="text-[10px] text-muted-foreground tabular-nums">
-                            vs {perf.accountBaselinePosts} baseline
+                            vs {perf.accountBaselinePosts} usual posts
                           </div>
                         </div>
                       </div>

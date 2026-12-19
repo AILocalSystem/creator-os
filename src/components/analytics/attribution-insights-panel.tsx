@@ -15,6 +15,10 @@ import {
   formatNullableInteger,
   formatNullablePercent,
 } from "@/components/analytics/analytics-badges";
+import {
+  formatLeadIntentLabel,
+  formatLeadStatusLabel,
+} from "@/lib/display";
 import type {
   AnalyticsWorkspaceData,
   DimensionBreakdownItem,
@@ -55,7 +59,7 @@ function BreakdownMiniList({
                   </strong>
                 </span>
                 <span>
-                  Median ER:{" "}
+                  Median Engagement Rate:{" "}
                   <strong className="font-mono text-foreground">
                     {formatNullablePercent(item.medianErByReach)}
                   </strong>
@@ -113,44 +117,94 @@ export function AttributionInsightsPanel({
               No published posts match the active filters.
             </p>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Main Topic</TableHead>
-                  <TableHead className="text-right">Posts</TableHead>
-                  <TableHead className="text-right">Avg Views</TableHead>
-                  <TableHead className="text-right">Median ER (Reach)</TableHead>
-                  <TableHead className="text-right">Median Save Rate</TableHead>
-                  <TableHead className="text-right">Enquiries</TableHead>
-                  <TableHead className="text-right">Request Comments</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
+            <>
+              {/* Mobile stacked cards */}
+              <div className="flex flex-col gap-3 md:hidden">
                 {pillarRollups.map((item) => (
-                  <TableRow key={item.key}>
-                    <TableCell className="font-medium">{item.label}</TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {item.postCount}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatNullableInteger(item.avgViews)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatNullablePercent(item.medianErByReach)}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {formatNullablePercent(item.medianSaveRateByReach, { decimals: 2 })}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {item.leadCount}
-                    </TableCell>
-                    <TableCell className="text-right font-mono tabular-nums">
-                      {item.analyzedRequestCount}
-                    </TableCell>
-                  </TableRow>
+                  <div
+                    key={item.key}
+                    className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-medium text-sm text-foreground break-words">
+                        {item.label}
+                      </span>
+                      <Badge variant="outline" className="font-mono text-[11px] shrink-0">
+                        {item.postCount} post{item.postCount === 1 ? "" : "s"}
+                      </Badge>
+                    </div>
+                    <div className="grid grid-cols-2 gap-2">
+                      <div>
+                        <div className="text-muted-foreground">Avg Views</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullableInteger(item.avgViews)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Median Engagement Rate</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullablePercent(item.medianErByReach)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Median Save Rate</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullablePercent(item.medianSaveRateByReach, { decimals: 2 })}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Enquiries / Requests</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {item.leadCount} / {item.analyzedRequestCount}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
                 ))}
-              </TableBody>
-            </Table>
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Main Topic</TableHead>
+                      <TableHead className="text-right">Posts</TableHead>
+                      <TableHead className="text-right">Avg Views</TableHead>
+                      <TableHead className="text-right">Median Engagement Rate</TableHead>
+                      <TableHead className="text-right">Median Save Rate</TableHead>
+                      <TableHead className="text-right">Enquiries</TableHead>
+                      <TableHead className="text-right">Request Comments</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {pillarRollups.map((item) => (
+                      <TableRow key={item.key}>
+                        <TableCell className="font-medium">{item.label}</TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {item.postCount}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(item.avgViews)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullablePercent(item.medianErByReach)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullablePercent(item.medianSaveRateByReach, { decimals: 2 })}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {item.leadCount}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {item.analyzedRequestCount}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
+            </>
           )}
         </CardContent>
       </Card>
@@ -206,7 +260,7 @@ export function AttributionInsightsPanel({
                       &ldquo;{row.masterContent?.hookPreview}&rdquo;
                     </p>
                     <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground font-mono">
-                      <span>ER: {formatNullablePercent(row.engagementRateByReach)}</span>
+                      <span>Engagement Rate: {formatNullablePercent(row.engagementRateByReach)}</span>
                       <span>·</span>
                       <span>
                         Save Rate: {formatNullablePercent(row.saveRateByReach, { decimals: 2 })}
@@ -272,8 +326,8 @@ export function AttributionInsightsPanel({
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {attributionSummary.leadsByIntent.map((item) => (
-                    <Badge key={item.intent} variant="secondary" className="font-mono">
-                      {item.intent} · {item.count}
+                    <Badge key={item.intent} variant="secondary">
+                      {formatLeadIntentLabel(item.intent)} · {item.count}
                     </Badge>
                   ))}
                 </div>
@@ -291,8 +345,8 @@ export function AttributionInsightsPanel({
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {attributionSummary.leadsByStatus.map((item) => (
-                    <Badge key={item.status} variant="outline" className="font-mono capitalize">
-                      {item.status} · {item.count}
+                    <Badge key={item.status} variant="outline">
+                      {formatLeadStatusLabel(item.status)} · {item.count}
                     </Badge>
                   ))}
                 </div>

@@ -2,7 +2,19 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { db } from "@/lib/db";
 import { createFixture } from "@/test-utils/fixture";
-import { buildCommentSearchWhere, formatUtcTimestamp, getAuthorDisplay, getContentTitle } from "./display";
+import {
+  buildCommentSearchWhere,
+  formatCommunityStateLabel,
+  formatDemandSlugLabel,
+  formatIstTimestamp,
+  formatLeadIntentLabel,
+  formatLeadStatusLabel,
+  formatPlatformLabel,
+  formatPrimaryCategoryLabel,
+  formatUtcTimestamp,
+  getAuthorDisplay,
+  getContentTitle,
+} from "./display";
 
 test("getContentTitle prefers title, falls back to normalized caption, then fallback", () => {
   assert.equal(
@@ -103,4 +115,16 @@ test("formatUtcTimestamp formats valid timestamps cleanly and handles null/inval
   assert.equal(formatUtcTimestamp("2026-12-09T14:30:00.000Z"), "Dec 9, 2026, 14:30 UTC");
   assert.equal(formatUtcTimestamp(null), null);
   assert.equal(formatUtcTimestamp("not-a-date"), "not-a-date");
+});
+
+test("formatIstTimestamp formats Asia/Kolkata IST and enum formatters humanize internal codes", () => {
+  const ist = formatIstTimestamp("2026-12-09T14:30:00.000Z");
+  assert.ok(ist?.includes("20:00 IST"), `Expected 20:00 IST, got ${ist}`);
+  assert.equal(formatIstTimestamp(null), null);
+  assert.equal(formatLeadIntentLabel("AI_AGENT_BUILD"), "AI Agent Build");
+  assert.equal(formatLeadStatusLabel("not_relevant"), "Dismissed");
+  assert.equal(formatCommunityStateLabel("returning_engager"), "Returning Viewer");
+  assert.equal(formatPrimaryCategoryLabel("NEW_VIDEO_IDEA"), "Video Idea");
+  assert.equal(formatPlatformLabel("instagram"), "Instagram");
+  assert.equal(formatDemandSlugLabel("topic:n8n_whatsapp_agent"), "N8n Whatsapp Agent");
 });

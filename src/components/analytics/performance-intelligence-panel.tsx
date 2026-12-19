@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Info,
   ShieldCheck,
+  SlidersHorizontal,
   Sparkles,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -46,6 +47,11 @@ import {
   SnapshotStatusBadge,
 } from "@/components/analytics/analytics-badges";
 import { WhatCanILearnPanel } from "@/components/analytics/what-can-i-learn-panel";
+import {
+  formatLeadIntentLabel,
+  formatLeadStageLabel,
+  formatLeadStatusLabel,
+} from "@/lib/display";
 import {
   CTA_TYPE_LABELS,
   EDITORIAL_FORMAT_LABELS,
@@ -189,7 +195,7 @@ function formatSignedAbsoluteDiff(
     return `${rounded > 0 ? "+" : ""}${INT_FORMATTER.format(rounded)}`;
   }
   if (kind === "percent") {
-    return `${diff > 0 ? "+" : ""}${diff.toFixed(2)} pp`;
+    return `${diff > 0 ? "+" : ""}${diff.toFixed(2)} pts`;
   }
   if (kind === "watch_time") {
     if (diff === 0) return "0s";
@@ -334,7 +340,7 @@ function PeerDeltaPill({
         className="text-muted-foreground font-mono text-[11px] font-normal max-w-full whitespace-normal text-left h-auto"
       >
         {comparison.confidenceTier === "insufficient"
-          ? `No peer median (n=${comparison.sampleCount})`
+          ? `No peer median (${comparison.sampleCount} ${comparison.sampleCount === 1 ? "post" : "posts"})`
           : "Delta unavailable"}
       </Badge>
     );
@@ -504,6 +510,8 @@ function buildTrySimilarStudioHref(post: PostPerformanceIntelligence): string {
   if (post.classification.verified && post.classification.verifiedPillar) {
     params.set("pillar", post.classification.verifiedPillar);
   }
+  params.set("sourcePostId", post.id);
+  params.set("accountId", post.accountId);
   const qs = params.toString();
   return qs ? `/studio/new?${qs}` : "/studio/new";
 }
@@ -633,6 +641,7 @@ export function PerformanceIntelligencePanel({
   const [sortBy, setSortBy] = useState<IntelligenceSortKey>("newest");
   const [expandedPostId, setExpandedPostId] = useState<string | null>(null);
   const [showMethodology, setShowMethodology] = useState(false);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
 
   const sortedPosts = useMemo(() => {
     const copy = [...data.posts];
@@ -677,11 +686,13 @@ export function PerformanceIntelligencePanel({
     return copy;
   }, [data.posts, sortBy]);
 
-  const hasActiveIntelligenceFilters =
-    filters.intelRange !== "all" ||
-    filters.vPillar !== "all" ||
-    filters.vFormat !== "all" ||
-    filters.vLanguage !== "all";
+  const activeIntelligenceFilterCount = [
+    filters.intelRange !== "all",
+    filters.vPillar !== "all",
+    filters.vFormat !== "all",
+    filters.vLanguage !== "all",
+  ].filter(Boolean).length;
+  const hasActiveIntelligenceFilters = activeIntelligenceFilterCount > 0;
 
   const activeAccountLabel =
     activeAccountId !== "all"
@@ -872,9 +883,69 @@ export function PerformanceIntelligencePanel({
 
       {/* 2. Filter Controls & Sort Bar */}
       <div className="rounded-xl border bg-card p-3 flex flex-col gap-2.5">
-        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5">
+        <div className="flex items-center justify-between gap-2 md:hidden">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={showMobileFilters}
+            onClick={() => setShowMobileFilters((prev) => !prev)}
+            className="gap-1.5 shrink-0"
+          >
+            <SlidersHorizontal className="size-3.5" />
+            <span>Filters</span>
+            {activeIntelligenceFilterCount > 0 && (
+              <Badge variant="secondary" className="h-4 px-1.5 font-mono text-[10px]">
+                {activeIntelligenceFilterCount}
+              </Badge>
+            )}
+            {showMobileFilters ? (
+              <ChevronUp className="size-3.5" />
+            ) : (
+              <ChevronDown className="size-3.5" />
+            )}
+          </Button>
+
+          <div className="flex-1 min-w-0">
+            <Select
+              value={sortBy}
+              onValueChange={(v) => {
+                if (v) setSortBy(v as IntelligenceSortKey);
+              }}
+            >
+              <SelectTrigger
+                className="w-full"
+                size="sm"
+                aria-label="Sort posts"
+              >
+                <SelectValue>
+                  {(v: string | null) =>
+                    v && v in INTEL_SORT_LABELS
+                      ? INTEL_SORT_LABELS[v as IntelligenceSortKey]
+                      : "Newest published"
+                  }
+                </SelectValue>
+              </SelectTrigger>
+              <SelectContent>
+                {(Object.keys(INTEL_SORT_LABELS) as IntelligenceSortKey[]).map(
+                  (key) => (
+                    <SelectItem key={key} value={key}>
+                      {INTEL_SORT_LABELS[key]}
+                    </SelectItem>
+                  )
+                )}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
+
+        <div
+          className={`${
+            showMobileFilters ? "grid" : "hidden"
+          } grid-cols-2 md:flex md:flex-row md:flex-wrap items-stretch md:items-center gap-2.5`}
+        >
           {/* Date range */}
-          <div className="w-full sm:w-auto">
+          <div className="w-full md:w-auto">
             <Select
               value={filters.intelRange}
               onValueChange={(v) => {
@@ -884,7 +955,7 @@ export function PerformanceIntelligencePanel({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-36"
+                className="w-full md:w-36"
                 size="sm"
                 aria-label="Date range"
               >
@@ -909,7 +980,7 @@ export function PerformanceIntelligencePanel({
           </div>
 
           {/* Verified Content Pillar / Topic */}
-          <div className="w-full sm:w-auto">
+          <div className="w-full md:w-auto">
             <Select
               value={filters.vPillar}
               onValueChange={(v) => {
@@ -917,7 +988,7 @@ export function PerformanceIntelligencePanel({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-48"
+                className="w-full md:w-48"
                 size="sm"
                 aria-label="Confirmed topic filter"
               >
@@ -946,7 +1017,7 @@ export function PerformanceIntelligencePanel({
           </div>
 
           {/* Verified Editorial Format / Style */}
-          <div className="w-full sm:w-auto">
+          <div className="w-full md:w-auto">
             <Select
               value={filters.vFormat}
               onValueChange={(v) => {
@@ -954,7 +1025,7 @@ export function PerformanceIntelligencePanel({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-48"
+                className="w-full md:w-48"
                 size="sm"
                 aria-label="Confirmed video style filter"
               >
@@ -978,7 +1049,7 @@ export function PerformanceIntelligencePanel({
           </div>
 
           {/* Verified Language */}
-          <div className="w-full sm:w-auto">
+          <div className="w-full md:w-auto">
             <Select
               value={filters.vLanguage}
               onValueChange={(v) => {
@@ -986,7 +1057,7 @@ export function PerformanceIntelligencePanel({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-44"
+                className="w-full md:w-44"
                 size="sm"
                 aria-label="Confirmed language filter"
               >
@@ -1009,8 +1080,8 @@ export function PerformanceIntelligencePanel({
             </Select>
           </div>
 
-          {/* Sort control */}
-          <div className="w-full sm:w-auto sm:ml-auto">
+          {/* Sort control (desktop) */}
+          <div className="hidden md:block md:ml-auto">
             <Select
               value={sortBy}
               onValueChange={(v) => {
@@ -1018,7 +1089,7 @@ export function PerformanceIntelligencePanel({
               }}
             >
               <SelectTrigger
-                className="w-full sm:w-52"
+                className="w-52"
                 size="sm"
                 aria-label="Sort posts"
               >
@@ -1048,7 +1119,7 @@ export function PerformanceIntelligencePanel({
               size="sm"
               variant="ghost"
               onClick={onResetFilters}
-              className="w-full sm:w-auto"
+              className="col-span-2 md:col-span-1 w-full md:w-auto"
             >
               Clear filters
             </Button>
@@ -1160,7 +1231,11 @@ export function PerformanceIntelligencePanel({
                               baseline.metrics.views.median
                             )}
                           </strong>{" "}
-                          (n={baseline.metrics.views.sampleCount})
+                          ({baseline.metrics.views.sampleCount}{" "}
+                          {baseline.metrics.views.sampleCount === 1
+                            ? "post"
+                            : "posts"}
+                          )
                         </span>
                         <span>
                           Reach med:{" "}
@@ -1169,7 +1244,11 @@ export function PerformanceIntelligencePanel({
                               baseline.metrics.reach.median
                             )}
                           </strong>{" "}
-                          (n={baseline.metrics.reach.sampleCount})
+                          ({baseline.metrics.reach.sampleCount}{" "}
+                          {baseline.metrics.reach.sampleCount === 1
+                            ? "post"
+                            : "posts"}
+                          )
                         </span>
                         <span>
                           Avg views / person:{" "}
@@ -1202,8 +1281,9 @@ export function PerformanceIntelligencePanel({
                   variant="outline"
                   className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
                 >
-                  n={erSampleCount} · {engagement.coverage.withData}/
-                  {engagement.coverage.total} posts
+                  {erSampleCount} {erSampleCount === 1 ? "post" : "posts"} ·{" "}
+                  {engagement.coverage.withData}/{engagement.coverage.total}{" "}
+                  posts
                 </Badge>
                 <ConfidenceTierBadge tier={engagement.confidenceTier} />
               </div>
@@ -1404,9 +1484,9 @@ export function PerformanceIntelligencePanel({
                       <Badge
                         key={item.status}
                         variant="outline"
-                        className="font-mono capitalize text-[11px]"
+                        className="text-[11px]"
                       >
-                        {item.status} · {item.count}
+                        {formatLeadStatusLabel(item.status)} · {item.count}
                       </Badge>
                     ))}
                   </div>
@@ -1427,9 +1507,9 @@ export function PerformanceIntelligencePanel({
                       <Badge
                         key={item.intent}
                         variant="secondary"
-                        className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+                        className="text-[11px] max-w-full whitespace-normal text-left h-auto"
                       >
-                        {item.intent} · {item.count}
+                        {formatLeadIntentLabel(item.intent)} · {item.count}
                       </Badge>
                     ))}
                   </div>
@@ -1652,7 +1732,11 @@ function FragmentRow({
                 {formatNullableInteger(
                   post.discovery.viewsComparison.baselineMedian
                 )}{" "}
-                (n={post.discovery.viewsComparison.sampleCount})
+                ({post.discovery.viewsComparison.sampleCount}{" "}
+                {post.discovery.viewsComparison.sampleCount === 1
+                  ? "post"
+                  : "posts"}
+                )
               </div>
               <PeerDeltaPill
                 comparison={post.discovery.viewsComparison}
@@ -1672,7 +1756,7 @@ function FragmentRow({
           <div className="flex flex-col gap-1.5 text-xs">
             <div className="grid grid-cols-2 gap-x-2 gap-y-0.5 font-mono tabular-nums">
               <span className="text-muted-foreground font-sans">
-                Eng. Rate:
+                Engagement Rate:
               </span>
               <span className="font-semibold text-right">
                 {formatNullablePercent(post.engagement.engagementRateByReach, {
@@ -1711,13 +1795,17 @@ function FragmentRow({
             </div>
             <div className="flex flex-col gap-1 pt-0.5 border-t">
               <div className="text-[11px] text-muted-foreground font-mono">
-                Eng. Rate med:{" "}
+                Engagement Rate med:{" "}
                 {formatNullablePercent(
                   post.engagement.engagementRateByReachComparison
                     .baselineMedian,
                   { decimals: 2 }
                 )}{" "}
-                (n={post.engagement.engagementRateByReachComparison.sampleCount})
+                ({post.engagement.engagementRateByReachComparison.sampleCount}{" "}
+                {post.engagement.engagementRateByReachComparison.sampleCount === 1
+                  ? "post"
+                  : "posts"}
+                )
               </div>
               <PeerDeltaPill
                 comparison={post.engagement.engagementRateByReachComparison}
@@ -1781,7 +1869,11 @@ function FragmentRow({
                   post.resonance.saveRateByReachComparison.baselineMedian,
                   { decimals: 2 }
                 )}{" "}
-                (n={post.resonance.saveRateByReachComparison.sampleCount})
+                ({post.resonance.saveRateByReachComparison.sampleCount}{" "}
+                {post.resonance.saveRateByReachComparison.sampleCount === 1
+                  ? "post"
+                  : "posts"}
+                )
               </div>
               <PeerDeltaPill
                 comparison={post.resonance.saveRateByReachComparison}
@@ -1825,7 +1917,11 @@ function FragmentRow({
                 {formatNullableInteger(
                   post.business.leadCountComparison.baselineMedian
                 )}{" "}
-                (n={post.business.leadCountComparison.sampleCount})
+                ({post.business.leadCountComparison.sampleCount}{" "}
+                {post.business.leadCountComparison.sampleCount === 1
+                  ? "post"
+                  : "posts"}
+                )
               </div>
               <PeerDeltaPill
                 comparison={post.business.leadCountComparison}
@@ -2033,7 +2129,7 @@ function MobilePostIntelligenceCard({
             <div className="grid grid-cols-3 gap-1.5 font-mono tabular-nums">
               <div className="min-w-0">
                 <div className="text-[10px] text-muted-foreground font-sans">
-                  Eng. Rate
+                  Engagement Rate
                 </div>
                 <div className="font-semibold break-words">
                   {formatNullablePercent(
@@ -2262,7 +2358,8 @@ function ComparisonMetricRow({
           {comparison.baselineMedian !== null
             ? formatMetricValue(comparison.baselineMedian, kind)
             : "Unavailable"}{" "}
-          (n={comparison.sampleCount})
+          ({comparison.sampleCount}{" "}
+          {comparison.sampleCount === 1 ? "post" : "posts"})
         </span>
         <div className="flex flex-wrap items-center gap-1">
           <PeerDeltaPill comparison={comparison} kind={kind} />
@@ -2367,7 +2464,8 @@ function PostFourDimensionalBreakdown({
             <div className="flex flex-col gap-1.5 pt-1 border-t">
               <div className="text-[11px] font-medium text-foreground">
                 Age-Matched Subgroup ({POST_AGE_BUCKET_LABELS[ageInfo.ageBucket]}
-                , n={discovery.ageMatchedSampleCount})
+                , {discovery.ageMatchedSampleCount}{" "}
+                {discovery.ageMatchedSampleCount === 1 ? "post" : "posts"})
               </div>
               <ComparisonMetricRow
                 label="Age-Matched Views"
@@ -2654,14 +2752,14 @@ function PostFourDimensionalBreakdown({
                     <div className="flex flex-wrap items-center gap-1">
                       {lead.intent && (
                         <Badge variant="secondary" className="text-[10px]">
-                          {lead.intent}
+                          {formatLeadIntentLabel(lead.intent)}
                         </Badge>
                       )}
                       <Badge
                         variant="outline"
-                        className="capitalize text-[10px]"
+                        className="text-[10px]"
                       >
-                        {lead.stage} · {lead.status}
+                        {formatLeadStageLabel(lead.stage)} · {formatLeadStatusLabel(lead.status)}
                       </Badge>
                       <Badge
                         variant="outline"

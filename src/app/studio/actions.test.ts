@@ -249,3 +249,82 @@ test("includeAccountLearning opt-in persists across create/save actions and resp
     await realFixture.cleanup();
   }
 });
+
+test("createManualStudioContentAction resolves sourcePostId server-side into sourceContextJson while keeping sourceKind=manual", async () => {
+  const realFixture = await createFixture();
+  const otherFixture = await createFixture();
+
+  try {
+    await db.contentClassification.create({
+      data: {
+        contentId: realFixture.content.id,
+        accountId: realFixture.account.id,
+        pillar: "n8n Automations",
+        editorialFormat: "screen_demo_reel",
+        hookPattern: "demo_first",
+        ctaType: "keyword_comment",
+        classificationSource: "manual",
+        manuallyVerified: true,
+      },
+    });
+    await db.analyticsSnapshot.create({
+      data: {
+        contentId: realFixture.content.id,
+        capturedAt: new Date("2026-12-10T12:00:00.000Z"),
+        status: "ok",
+        views: 1950,
+        reach: 1500,
+        likes: 90,
+        comments: 10,
+        saves: 60,
+        shares: 15,
+      },
+    });
+
+    const created = await createManualStudioContentAction({
+      accountId: realFixture.account.id,
+      title: "Follow-up n8n Reel",
+      contentPillar: "n8n Automations",
+      sourcePostId: realFixture.content.id,
+    });
+    assert.equal(created.ok, true);
+    if (!created.ok) return;
+
+    assert.equal(created.item.sourceKind, "manual");
+    assert.ok(created.item.sourceContext);
+    assert.equal(created.item.sourceContext!.evidenceBasis, "Inspired by past post");
+    assert.deepEqual(created.item.sourceContext!.sourceDemandKeys, []);
+    assert.deepEqual(created.item.sourceContext!.evidence, []);
+    assert.deepEqual(created.item.sourceContext!.experiment?.supportingPostIds, [
+      realFixture.content.id,
+    ]);
+
+    // Foreign sourcePostId is ignored (never attaches cross-account context)
+    const crossPostAttempt = await createManualStudioContentAction({
+      accountId: realFixture.account.id,
+      title: "Cross Account Post Ref",
+      sourcePostId: otherFixture.content.id,
+    });
+    assert.equal(crossPostAttempt.ok, true);
+    if (crossPostAttempt.ok) {
+      assert.equal(crossPostAttempt.item.sourceKind, "manual");
+      assert.equal(crossPostAttempt.item.sourceContext, null);
+    }
+  } finally {
+    await db.masterContent.deleteMany({
+      where: { accountId: { in: [realFixture.account.id, otherFixture.account.id] } },
+    });
+    await db.analyticsSnapshot.deleteMany({
+      where: {
+        contentId: { in: [realFixture.content.id, otherFixture.content.id] },
+      },
+    });
+    await db.contentClassification.deleteMany({
+      where: {
+        contentId: { in: [realFixture.content.id, otherFixture.content.id] },
+      },
+    });
+    await otherFixture.cleanup();
+    await realFixture.cleanup();
+  }
+});

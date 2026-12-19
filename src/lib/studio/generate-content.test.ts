@@ -914,3 +914,89 @@ test("loadStudioAccountLearningContext excludes 1-comment mentions and marks fal
     await fixture.cleanup();
   }
 });
+
+test("createManualContentDraft preserves resolved experiment/post sourceContextJson across generation and manual edits without changing sourceKind", async () => {
+  const fixture = await createFixture();
+  try {
+    await db.contentClassification.create({
+      data: {
+        contentId: fixture.content.id,
+        accountId: fixture.account.id,
+        pillar: "Voice AI",
+        editorialFormat: "talking_head_reel",
+        hookPattern: "question",
+        ctaType: "dm_inquiry",
+        classificationSource: "manual",
+        manuallyVerified: true,
+      },
+    });
+    await db.analyticsSnapshot.create({
+      data: {
+        contentId: fixture.content.id,
+        capturedAt: new Date("2026-12-10T12:00:00.000Z"),
+        status: "ok",
+        views: 2100,
+        reach: 1600,
+        likes: 110,
+        comments: 12,
+        saves: 75,
+        shares: 18,
+      },
+    });
+
+    const draft = await createManualContentDraft(
+      fixture.account.id,
+      { language: "hinglish", durationPreset: "45_60s" },
+      "Voice AI Follow-up",
+      "Voice AI",
+      {
+        sourcePostId: fixture.content.id,
+      }
+    );
+
+    assert.equal(draft.sourceKind, "manual");
+    assert.ok(draft.sourceContext);
+    assert.equal(draft.sourceContext!.evidenceBasis, "Inspired by past post");
+    assert.equal(draft.sourceContext!.mainTopic, "Voice AI");
+    assert.deepEqual(draft.sourceContext!.experiment?.supportingPostIds, [
+      fixture.content.id,
+    ]);
+
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("Exp")],
+    });
+    const generated = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider
+    );
+    assert.equal(generated.ok, true);
+    if (!generated.ok) return;
+
+    assert.equal(generated.item.sourceKind, "manual");
+    assert.equal(
+      generated.item.sourceContext?.evidenceBasis,
+      "Inspired by past post"
+    );
+
+    const edited = await saveManualStudioEdits(
+      draft.id,
+      [fixture.account.id],
+      {
+        sections: [{ key: "hook", text: "Updated hook preserving experiment context." }],
+      },
+      generated.item.updatedAt
+    );
+    assert.equal(edited.ok, true);
+    if (!edited.ok) return;
+
+    const rawRow = await db.masterContent.findUniqueOrThrow({ where: { id: draft.id } });
+    assert.equal(rawRow.sourceKind, "manual");
+    assert.equal(rawRow.sourceContextJson, JSON.stringify(draft.sourceContext));
+  } finally {
+    await cleanupAccountMasterContent(fixture.account.id);
+    await db.analyticsSnapshot.deleteMany({ where: { contentId: fixture.content.id } });
+    await db.contentClassification.deleteMany({ where: { contentId: fixture.content.id } });
+    await fixture.cleanup();
+  }
+});

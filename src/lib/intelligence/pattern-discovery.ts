@@ -324,7 +324,7 @@ function formatSignedPct(value: number): string {
 
 function formatSignedPp(value: number): string {
   const rounded = Math.round(value * 10) / 10;
-  return `${rounded > 0 ? "+" : ""}${rounded} pp`;
+  return `${rounded > 0 ? "+" : ""}${rounded} pts`;
 }
 
 function formatSeconds(ms: number): string {

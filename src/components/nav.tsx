@@ -12,23 +12,20 @@ interface NavLinkItem {
   icon?: ComponentType<{ className?: string }>;
 }
 
-// ponytail: only nav items with a working page are listed — see spec §27 for
-// the full future nav (Audience Insights, Leads, Automations, etc.); add each
-// link when its phase actually ships instead of linking to empty pages now.
 const LINKS: NavLinkItem[] = [
   { href: "/today", label: "Today" },
-  { href: "/", label: "Dashboard" },
-  { href: "/opportunities", label: "Opportunities" },
-  { href: "/studio", label: "Content Studio" },
+  { href: "/opportunities", label: "Ideas" },
+  { href: "/studio", label: "Studio" },
   { href: "/studio/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/analytics", label: "Analytics", icon: BarChart3 },
-  { href: "/content", label: "Content" },
   { href: "/comments", label: "Comments" },
-  { href: "/leads", label: "Leads" },
-  { href: "/accounts", label: "Accounts" },
+  { href: "/accounts", label: "Instagram" },
 ];
 
 function isLinkActive(pathname: string, href: string): boolean {
+  if (href === "/today") {
+    return pathname === "/" || pathname === "/today" || pathname.startsWith("/today/");
+  }
   if (href === "/studio") {
     return (
       pathname === "/studio" ||
@@ -37,7 +34,10 @@ function isLinkActive(pathname: string, href: string): boolean {
         !pathname.startsWith("/studio/calendar/"))
     );
   }
-  return pathname === href || (href !== "/" && pathname.startsWith(href + "/"));
+  if (href === "/analytics") {
+    return pathname === "/analytics" || pathname.startsWith("/analytics/");
+  }
+  return pathname === href || pathname.startsWith(href + "/");
 }
 
 export function Nav() {
@@ -48,7 +48,7 @@ export function Nav() {
     <>
       <header className="md:hidden border-b bg-card px-4 py-3 shrink-0">
         <div className="flex items-center justify-between gap-3">
-          <Link href="/" className="font-semibold text-base tracking-tight">
+          <Link href="/today" className="font-semibold text-base tracking-tight">
             Creator OS
           </Link>
           <button

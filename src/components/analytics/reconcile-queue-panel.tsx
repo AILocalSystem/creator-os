@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowUpRight, CheckCircle2, Link2, Loader2 } from "lucide-react";
+import { ArrowUpRight, CheckCircle2, Info, Link2, Loader2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -13,6 +13,10 @@ import {
   formatIstTimestamp,
   formatNullableInteger,
 } from "@/components/analytics/analytics-badges";
+import {
+  PIPELINE_STATUS_LABELS,
+  type ContentPipelineStatus,
+} from "@/lib/studio/constants";
 import type { ContentPerformanceRow } from "@/lib/analytics/queries";
 
 export function ReconcileQueuePanel({
@@ -51,6 +55,24 @@ export function ReconcileQueuePanel({
 
   return (
     <div className="flex flex-col gap-6">
+      <div className="rounded-xl border bg-muted/30 px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <div className="flex items-start gap-2">
+          <Info className="size-4 shrink-0 mt-0.5 text-muted-foreground" />
+          <span className="text-muted-foreground leading-relaxed">
+            <strong className="font-medium text-foreground">
+              Just published a Reel on Instagram?
+            </strong>{" "}
+            If it isn&apos;t listed here yet, sync your latest Instagram posts first, then come back to link it to its Studio Script.
+          </span>
+        </div>
+        <Link
+          href="/accounts"
+          className="font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground shrink-0"
+        >
+          Go to Instagram Sync →
+        </Link>
+      </div>
+
       {actionError && (
         <div
           role="alert"
@@ -67,7 +89,7 @@ export function ReconcileQueuePanel({
             <div>
               <CardTitle>Unlinked Published Posts ({unlinkedRows.length})</CardTitle>
               <CardDescription>
-                Manually connect synced Instagram posts back to their Content Studio draft, or mark spontaneous uploads as standalone.
+                Connect synced Instagram posts back to their Studio Script, or mark spontaneous uploads as Spontaneous Posts.
               </CardDescription>
             </div>
           </div>
@@ -76,7 +98,7 @@ export function ReconcileQueuePanel({
           {unlinkedRows.length === 0 ? (
             <div className="flex items-center gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
-              <span>All synced posts in this view are either linked to a Studio draft or marked standalone.</span>
+              <span>All synced posts in this view are either linked to a Studio Script or marked as a Spontaneous Post.</span>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
@@ -114,7 +136,7 @@ export function ReconcileQueuePanel({
                         onClick={() => onOpenReconcile(row.id)}
                       >
                         <Link2 className="size-3.5" />
-                        Link Draft
+                        Link to Studio Script
                       </Button>
                       <Button
                         type="button"
@@ -124,7 +146,7 @@ export function ReconcileQueuePanel({
                         onClick={() => void handleSetStandalone(row.id, true)}
                       >
                         {isBusy ? <Loader2 className="animate-spin" /> : null}
-                        Mark Spontaneous
+                        Mark Spontaneous Post
                       </Button>
                       <Link href={`/analytics/${row.id}`}>
                         <Button type="button" size="sm" variant="ghost">
@@ -146,7 +168,7 @@ export function ReconcileQueuePanel({
         <CardHeader>
           <CardTitle>Linked Posts ({linkedRows.length})</CardTitle>
           <CardDescription>
-            Published posts connected to a MasterContent draft. Unlinking never deletes metrics, leads, or scripts.
+            Published posts connected to a Studio Script. Unlinking never deletes metrics, enquiries, or scripts.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -159,6 +181,10 @@ export function ReconcileQueuePanel({
               {linkedRows.map((row) => {
                 const snippet = row.caption?.trim() || row.title?.trim() || "Untitled post";
                 const master = row.masterContent!;
+                const statusLabel =
+                  master.status in PIPELINE_STATUS_LABELS
+                    ? PIPELINE_STATUS_LABELS[master.status as ContentPipelineStatus]
+                    : master.status;
                 return (
                   <div
                     key={row.id}
@@ -172,13 +198,13 @@ export function ReconcileQueuePanel({
                         <span className="font-mono text-muted-foreground">
                           {formatIstTimestamp(row.publishedAt)}
                         </span>
-                        <Badge variant="secondary">{master.status}</Badge>
+                        <Badge variant="secondary">{statusLabel}</Badge>
                         {master.contentPillar && (
                           <Badge variant="outline">{master.contentPillar}</Badge>
                         )}
                       </div>
                       <div className="text-sm font-medium text-foreground">
-                        Studio Draft:{" "}
+                        Studio Script:{" "}
                         <Link
                           href={`/studio/${master.id}`}
                           className="underline underline-offset-2 hover:text-muted-foreground"
@@ -215,18 +241,18 @@ export function ReconcileQueuePanel({
         </CardContent>
       </Card>
 
-      {/* Section 3: Standalone Posts */}
+      {/* Section 3: Spontaneous Posts */}
       <Card>
         <CardHeader>
-          <CardTitle>Spontaneous / Standalone Posts ({standaloneRows.length})</CardTitle>
+          <CardTitle>Spontaneous Posts ({standaloneRows.length})</CardTitle>
           <CardDescription>
-            Posts intentionally published without a Content Studio project. Insights and lead attribution still track normally.
+            Posts intentionally published without a Studio Script. Stats and enquiry tracking still work normally.
           </CardDescription>
         </CardHeader>
         <CardContent>
           {standaloneRows.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No posts marked as standalone in this view.
+              No posts marked as Spontaneous Post in this view.
             </p>
           ) : (
             <div className="flex flex-col gap-3">
@@ -261,7 +287,7 @@ export function ReconcileQueuePanel({
                         disabled={isBusy}
                         onClick={() => onOpenReconcile(row.id)}
                       >
-                        Link Draft
+                        Link to Studio Script
                       </Button>
                       <Button
                         type="button"
@@ -271,7 +297,7 @@ export function ReconcileQueuePanel({
                         onClick={() => void handleSetStandalone(row.id, false)}
                       >
                         {isBusy ? <Loader2 className="animate-spin" /> : null}
-                        Unmark Standalone
+                        Unmark Spontaneous Post
                       </Button>
                     </div>
                   </div>

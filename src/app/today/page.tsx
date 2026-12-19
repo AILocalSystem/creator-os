@@ -1,28 +1,74 @@
-import { getActionCenterData } from "@/lib/action-center/get-action-center-data";
+import Link from "next/link";
+import {
+  getActionCenterData,
+  type ActionCenterLeadFilter,
+} from "@/lib/action-center/get-action-center-data";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { LeadCard } from "@/components/lead-card";
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { AnalyzeCommentsTrigger } from "@/components/analyze-comments-modal";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
 import { getAccountAnalysisCounts } from "@/lib/ai/run-analysis-batch";
-import { formatUtcTimestamp, getAuthorDisplay } from "@/lib/display";
+import {
+  formatCommunityStateLabel,
+  formatIstTimestamp,
+  formatPlatformLabel,
+  getAuthorDisplay,
+} from "@/lib/display";
 
 export const dynamic = "force-dynamic";
 
+function parseEnquiriesFilter(value: string | string[] | undefined): ActionCenterLeadFilter {
+  const raw = Array.isArray(value) ? value[0] : value;
+  if (raw === "contacted") return "contacted";
+  if (raw === "all") return "all";
+  return "active";
+}
+
 // Primary actionable dashboard (spec §9-17 of Phase 4.5). Every number here
 // comes from getActionCenterData() querying real tables — nothing hard-coded.
-export default async function TodayPage() {
-  const scope = await getServerDataScope();
+export default async function TodayPage(props: PageProps<"/today">) {
+  const [searchParams, scope] = await Promise.all([props.searchParams, getServerDataScope()]);
+  const leadFilter = parseEnquiriesFilter(searchParams.enquiries);
   const realInstagram =
     scope.mode === "real"
       ? scope.scopedAccounts.find((a) => a.platform === "instagram") ?? null
       : null;
 
-  const [{ business, community, content, attention, counts }, analysisCounts] = await Promise.all([
-    getActionCenterData({ accountIds: scope.scopedAccountIds }),
+  const [
+    {
+      business,
+      community,
+      content,
+      attention,
+      counts,
+      activeBusinessCount,
+      contactedCount,
+      allBusinessCount,
+    },
+    analysisCounts,
+  ] = await Promise.all([
+    getActionCenterData({ accountIds: scope.scopedAccountIds, leadFilter }),
     realInstagram ? getAccountAnalysisCounts(realInstagram.id) : Promise.resolve(null),
   ]);
+
+  const enquiryTabs: Array<{
+    key: ActionCenterLeadFilter;
+    label: string;
+    count: number;
+    href: string;
+  }> = [
+    { key: "active", label: "Needs Reply", count: activeBusinessCount, href: "/today#enquiries" },
+    {
+      key: "contacted",
+      label: "Contacted",
+      count: contactedCount,
+      href: "/today?enquiries=contacted#enquiries",
+    },
+    { key: "all", label: "All", count: allBusinessCount, href: "/today?enquiries=all#enquiries" },
+  ];
 
   return (
     <div className="flex flex-col gap-8">
@@ -33,7 +79,7 @@ export default async function TodayPage() {
             <h1 className="text-2xl font-semibold">Today</h1>
             <p className="text-sm text-muted-foreground">
               {counts.business} potential clients · {counts.teaching} teaching inquiries · {counts.webinar} webinar inquiries ·{" "}
-              {counts.meaningfulCommunity} meaningful community members · {counts.contentOpportunities} strong content opportunities ·{" "}
+              {counts.meaningfulCommunity} community members · {counts.contentOpportunities} strong content ideas ·{" "}
               {attention.length} items need attention
             </p>
           </div>
@@ -47,9 +93,53 @@ export default async function TodayPage() {
         </div>
       </div>
 
-      <section className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold">🔥 Business</h2>
-        {business.length === 0 && <p className="text-sm text-muted-foreground">No business leads detected yet.</p>}
+      <section id="enquiries" className="flex flex-col gap-3 scroll-mt-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-lg font-semibold">🔥 Business Enquiries</h2>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {enquiryTabs.map((tab) => {
+              const isActive = leadFilter === tab.key;
+              return (
+                <Link
+                  key={tab.key}
+                  href={tab.href}
+                  className={buttonVariants({
+                    size: "sm",
+                    variant: isActive ? "secondary" : "ghost",
+                  })}
+                >
+                  <span>{tab.label}</span>
+                  <Badge
+                    variant={isActive ? "default" : "outline"}
+                    className="ml-1 font-mono text-[10px] h-4 px-1.5"
+                  >
+                    {tab.count}
+                  </Badge>
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+        {business.length === 0 && (
+          <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-2">
+            <span>
+              {leadFilter === "contacted"
+                ? "No contacted enquiries yet."
+                : leadFilter === "all"
+                  ? "No business enquiries detected yet."
+                  : "No enquiries waiting for a reply right now."}
+            </span>
+            {leadFilter === "active" && allBusinessCount > 0 ? (
+              <Link href="/today?enquiries=all#enquiries" className="underline text-foreground">
+                View all {allBusinessCount} enquiries →
+              </Link>
+            ) : (
+              <Link href="/accounts" className="underline text-foreground">
+                Sync &amp; analyze comments in Instagram →
+              </Link>
+            )}
+          </div>
+        )}
         {business.map((lead) => (
           <LeadCard key={lead.id} lead={lead} />
         ))}
@@ -57,13 +147,20 @@ export default async function TodayPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">💬 Community</h2>
-        {community.length === 0 && <p className="text-sm text-muted-foreground">No meaningful community signal yet.</p>}
+        {community.length === 0 && (
+          <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-2">
+            <span>No recurring community members detected yet.</span>
+            <Link href="/accounts" className="underline text-foreground">
+              Sync comments in Instagram →
+            </Link>
+          </div>
+        )}
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {community.map((c) => (
             <Card key={c.id}>
-              <CardHeader className="flex flex-row items-center justify-between">
+              <CardHeader className="flex flex-row items-center justify-between gap-2">
                 <CardTitle className="text-sm">{getAuthorDisplay({ authorUsername: c.username })}</CardTitle>
-                <Badge variant="secondary">{c.state}</Badge>
+                <Badge variant="secondary">{formatCommunityStateLabel(c.state)}</Badge>
               </CardHeader>
               <CardContent className="text-xs text-muted-foreground flex flex-col gap-0.5">
                 <span>{String(c.signals.interactionCount)} interactions</span>
@@ -77,24 +174,33 @@ export default async function TodayPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">💡 Content Opportunities</h2>
-        {content.length === 0 && <p className="text-sm text-muted-foreground">No content opportunities detected yet.</p>}
+        {content.length === 0 && (
+          <div className="text-sm text-muted-foreground flex flex-wrap items-center gap-2">
+            <span>No content opportunities detected yet.</span>
+            <Link href="/opportunities" className="underline text-foreground">
+              Explore Next Content Ideas →
+            </Link>
+          </div>
+        )}
         {content.map((c) => (
           <Card key={c.id}>
-            <CardHeader className="flex flex-row items-center justify-between">
+            <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
               <CardTitle className="text-base">{c.title}</CardTitle>
-              <span className="text-xl font-semibold">{c.totalScore}</span>
+              <Badge variant="secondary" className="tabular-nums">
+                Priority {c.totalScore}
+              </Badge>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
-              <div className="flex gap-2 text-xs text-muted-foreground">
+              <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
                 <span>{c.evidenceCount} supporting comments</span>
                 <span>·</span>
-                <span>{c.platforms.join(", ")}</span>
+                <span>{c.platforms.map((p) => formatPlatformLabel(p) || p).join(", ")}</span>
               </div>
               <div className="flex flex-col gap-1">
                 {c.topComments.map((tc, i) => (
                   <div key={i} className="text-sm flex gap-2">
                     <Badge variant="outline" className="shrink-0">
-                      {tc.platform}
+                      {formatPlatformLabel(tc.platform) || tc.platform}
                     </Badge>
                     <span className="truncate">{tc.text}</span>
                   </div>
@@ -107,12 +213,19 @@ export default async function TodayPage() {
 
       <section className="flex flex-col gap-3">
         <h2 className="text-lg font-semibold">⚠️ Attention</h2>
-        {attention.length === 0 && <p className="text-sm text-muted-foreground">Nothing needs attention right now.</p>}
+        {attention.length === 0 && (
+          <p className="text-sm text-muted-foreground">Nothing needs attention right now.</p>
+        )}
         {attention.map((a, i) => {
           const isPartial = a.reason.toLowerCase().includes("partial");
-          const formattedTimestamp = formatUtcTimestamp(a.timestamp);
+          const formattedTimestamp = formatIstTimestamp(a.timestamp);
+          const actionLink =
+            a.kind === "sync_failed" || a.kind === "analysis_failed"
+              ? { href: "/accounts", label: "Check Instagram connection →" }
+              : { href: "/comments?status=analyzed", label: "Review in Comments →" };
+
           return (
-            <div key={i} className="border rounded-md p-3 flex flex-col gap-1">
+            <div key={i} className="border rounded-md p-3 flex flex-col gap-1.5">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <Badge
                   variant={isPartial ? "outline" : "destructive"}
@@ -124,11 +237,20 @@ export default async function TodayPage() {
                 >
                   {a.reason}
                 </Badge>
-                {a.platform && <Badge variant="outline">{a.platform}</Badge>}
+                {a.platform && (
+                  <Badge variant="outline">
+                    {formatPlatformLabel(a.platform) || a.platform}
+                  </Badge>
+                )}
                 {a.author && <span>{a.author}</span>}
                 {formattedTimestamp && <span className="ml-auto">{formattedTimestamp}</span>}
               </div>
-              <p className="text-sm">{a.text}</p>
+              <p className="text-sm break-words">{a.text}</p>
+              <div>
+                <Link href={actionLink.href} className="text-xs underline text-muted-foreground hover:text-foreground">
+                  {actionLink.label}
+                </Link>
+              </div>
             </div>
           );
         })}

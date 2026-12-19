@@ -48,6 +48,13 @@ import {
 import { SnapshotProgressionChart } from "@/components/analytics/performance-trend-chart";
 import { ReconcileContentDialog } from "@/components/analytics/reconcile-content-dialog";
 import {
+  formatDemandSlugLabel,
+  formatLeadIntentLabel,
+  formatLeadStageLabel,
+  formatLeadStatusLabel,
+  formatPrimaryCategoryLabel,
+} from "@/lib/display";
+import {
   PIPELINE_STATUS_LABELS,
   PLANNER_FORMAT_LABELS,
   SCRIPT_SECTION_LABELS,
@@ -308,7 +315,7 @@ export function PostPerformanceDetail({
             onClick={() => setReconcileOpen(true)}
           >
             <Link2 className="size-3.5" />
-            {linkedMasterContent ? "Change / Unlink Draft" : "Link Studio Draft"}
+            {linkedMasterContent ? "Change / Unlink Script" : "Link Studio Script"}
           </Button>
           <Button
             type="button"
@@ -431,54 +438,112 @@ export function PostPerformanceDetail({
             <>
               <SnapshotProgressionChart snapshots={snapshotTimeline} />
 
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Captured At (IST)</TableHead>
-                    <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Views</TableHead>
-                    <TableHead className="text-right">Reach</TableHead>
-                    <TableHead className="text-right">Likes</TableHead>
-                    <TableHead className="text-right">Comments</TableHead>
-                    <TableHead className="text-right">Shares</TableHead>
-                    <TableHead className="text-right">Saves</TableHead>
-                    <TableHead className="text-right">Engagement Rate</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {snapshotTimeline.map((snap) => (
-                    <TableRow key={snap.id}>
-                      <TableCell className="font-mono text-xs">
+              {/* Mobile stacked cards */}
+              <div className="flex flex-col gap-2.5 md:hidden">
+                {snapshotTimeline.map((snap) => (
+                  <div
+                    key={snap.id}
+                    className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 text-xs"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-mono font-medium text-foreground">
                         {formatIstTimestamp(snap.capturedAt)}
-                      </TableCell>
-                      <TableCell>
-                        <SnapshotStatusBadge status={snap.status} />
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.views)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.reach)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.likes)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.comments)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.shares)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullableInteger(snap.saves)}
-                      </TableCell>
-                      <TableCell className="text-right font-mono tabular-nums">
-                        {formatNullablePercent(snap.engagementRateByReach, { decimals: 2 })}
-                      </TableCell>
+                      </span>
+                      <SnapshotStatusBadge status={snap.status} />
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div>
+                        <div className="text-muted-foreground">Views</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullableInteger(snap.views)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Reach</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullableInteger(snap.reach)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Engagement Rate</div>
+                        <div className="font-mono font-semibold tabular-nums">
+                          {formatNullablePercent(snap.engagementRateByReach, { decimals: 2 })}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Likes</div>
+                        <div className="font-mono tabular-nums">
+                          {formatNullableInteger(snap.likes)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Comments</div>
+                        <div className="font-mono tabular-nums">
+                          {formatNullableInteger(snap.comments)}
+                        </div>
+                      </div>
+                      <div>
+                        <div className="text-muted-foreground">Shares / Saves</div>
+                        <div className="font-mono tabular-nums">
+                          {formatNullableInteger(snap.shares)} / {formatNullableInteger(snap.saves)}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Desktop table */}
+              <div className="hidden md:block">
+                <Table>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>Captured At (IST)</TableHead>
+                      <TableHead>Status</TableHead>
+                      <TableHead className="text-right">Views</TableHead>
+                      <TableHead className="text-right">Reach</TableHead>
+                      <TableHead className="text-right">Likes</TableHead>
+                      <TableHead className="text-right">Comments</TableHead>
+                      <TableHead className="text-right">Shares</TableHead>
+                      <TableHead className="text-right">Saves</TableHead>
+                      <TableHead className="text-right">Engagement Rate</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {snapshotTimeline.map((snap) => (
+                      <TableRow key={snap.id}>
+                        <TableCell className="font-mono text-xs">
+                          {formatIstTimestamp(snap.capturedAt)}
+                        </TableCell>
+                        <TableCell>
+                          <SnapshotStatusBadge status={snap.status} />
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.views)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.reach)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.likes)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.comments)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.shares)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullableInteger(snap.saves)}
+                        </TableCell>
+                        <TableCell className="text-right font-mono tabular-nums">
+                          {formatNullablePercent(snap.engagementRateByReach, { decimals: 2 })}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
             </>
           )}
         </CardContent>
@@ -500,7 +565,7 @@ export function PostPerformanceDetail({
               variant="outline"
               onClick={() => setReconcileOpen(true)}
             >
-              {linkedMasterContent ? "Change / Unlink Draft" : "Link Studio Draft"}
+              {linkedMasterContent ? "Change / Unlink Script" : "Link Studio Script"}
             </Button>
           </div>
         </CardHeader>
@@ -508,8 +573,8 @@ export function PostPerformanceDetail({
           {!linkedMasterContent ? (
             <div className="rounded-lg border border-dashed p-5 text-sm text-muted-foreground">
               {post.isStandalone
-                ? "Marked as a Spontaneous / Standalone post with no linked Content Studio draft."
-                : "This Instagram post is not yet linked to a Content Studio draft. Click Link Studio Draft to reconcile manually."}
+                ? "Marked as a Spontaneous Post with no linked Studio Script."
+                : "This Instagram post is not yet linked to a Studio Script. Click Link Studio Script to connect them."}
             </div>
           ) : (
             <div className="flex flex-col gap-4">
@@ -751,8 +816,8 @@ export function PostPerformanceDetail({
                       </Badge>
                     ))}
                     {linkedMasterContent.sourceContext.sourceDemandKeys.map((k) => (
-                      <Badge key={k} variant="outline" className="font-mono">
-                        {k}
+                      <Badge key={k} variant="outline">
+                        {formatDemandSlugLabel(k)}
                       </Badge>
                     ))}
                   </div>
@@ -809,7 +874,9 @@ export function PostPerformanceDetail({
                         @{c.authorUsername ?? "unknown"}
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge variant="outline">{c.primaryCategory}</Badge>
+                        <Badge variant="outline">
+                          {formatPrimaryCategoryLabel(c.primaryCategory)}
+                        </Badge>
                         {c.sentiment && (
                           <Badge variant="secondary">{c.sentiment}</Badge>
                         )}
@@ -860,29 +927,18 @@ export function PostPerformanceDetail({
                       </span>
                       <div className="flex flex-wrap items-center gap-1.5">
                         {lead.intent && (
-                          <Badge variant="secondary">{lead.intent}</Badge>
+                          <Badge variant="secondary">
+                            {formatLeadIntentLabel(lead.intent)}
+                          </Badge>
                         )}
-                        <Badge variant="outline" className="capitalize">
-                          {lead.stage} · {lead.status}
+                        <Badge variant="outline">
+                          {formatLeadStageLabel(lead.stage)} · {formatLeadStatusLabel(lead.status)}
                         </Badge>
                         <Badge variant="outline" className="font-mono">
                           Score {lead.score}
                         </Badge>
                       </div>
                     </div>
-                    {lead.scoreFactors.length > 0 && (
-                      <div className="flex flex-wrap gap-1">
-                        {lead.scoreFactors.map((factor) => (
-                          <Badge
-                            key={factor}
-                            variant="outline"
-                            className="text-[11px] text-muted-foreground"
-                          >
-                            {factor}
-                          </Badge>
-                        ))}
-                      </div>
-                    )}
                     <div className="text-[11px] text-muted-foreground font-mono">
                       {formatIstTimestamp(lead.createdAt)}
                     </div>

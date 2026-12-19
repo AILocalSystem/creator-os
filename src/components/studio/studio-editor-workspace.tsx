@@ -781,6 +781,25 @@ export function StudioEditorWorkspace({
         </div>
       )}
 
+      <div className="lg:hidden flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          className="rounded-full"
+          onClick={() => {
+            setActiveRightTab("assets");
+            requestAnimationFrame(() => {
+              document
+                .getElementById("studio-publishing-assets")
+                ?.scrollIntoView({ behavior: "smooth", block: "start" });
+            });
+          }}
+        >
+          Jump to Captions &amp; Hashtags
+        </Button>
+      </div>
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         {/* Left 7 columns: Title/Topic/Brief + Beat Sheet + 6 Script Sections */}
         <div className="lg:col-span-7 flex flex-col gap-5">
@@ -1277,7 +1296,7 @@ export function StudioEditorWorkspace({
                   </Badge>
                 </div>
                 <CardDescription className="text-xs">
-                  Reconciled live post metrics &amp; comment-originated enquiries (evaluated individually per post).
+                  Linked live post metrics &amp; comment-originated enquiries (evaluated individually per post).
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
@@ -1342,7 +1361,7 @@ export function StudioEditorWorkspace({
                           </div>
                         </div>
                         <div>
-                          <div className="text-muted-foreground">ER (Reach)</div>
+                          <div className="text-muted-foreground">Engagement Rate</div>
                           <div className="font-mono font-semibold tabular-nums">
                             {fmtEr(post.engagementRateByReach)}
                           </div>
@@ -1422,7 +1441,8 @@ export function StudioEditorWorkspace({
             </Card>
           )}
 
-          <Tabs value={activeRightTab} onValueChange={setActiveRightTab}>
+          <div id="studio-publishing-assets" className="scroll-mt-6">
+            <Tabs value={activeRightTab} onValueChange={setActiveRightTab}>
             <TabsList className="w-full">
               <TabsTrigger value="assets" className="flex-1">
                 Publishing Assets
@@ -1459,6 +1479,7 @@ export function StudioEditorWorkspace({
               />
             </TabsContent>
           </Tabs>
+          </div>
         </div>
       </div>
     </div>

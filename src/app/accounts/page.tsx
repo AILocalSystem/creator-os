@@ -10,11 +10,16 @@ import { evaluateAccountInsightsHealth } from "@/lib/instagram/sync-status";
 export const dynamic = "force-dynamic";
 
 const ERROR_MESSAGES: Record<string, string> = {
-  not_configured: "INSTAGRAM_APP_ID / INSTAGRAM_APP_SECRET are not set in .env.",
-  invalid_state: "OAuth state mismatch — the connection attempt looked tampered with or expired. Try again.",
-  auth_failed: "Instagram rejected the authorization. Check your app's OAuth redirect URI configuration.",
-  rate_limited: "Instagram API rate limit reached while connecting. Try again shortly.",
-  api_error: "Instagram API returned an error while connecting.",
+  not_configured:
+    "Instagram connection is not configured for this workspace yet. Please contact your workspace administrator.",
+  invalid_state:
+    "Your Instagram sign-in session expired or couldn't be verified. Please try connecting again.",
+  auth_failed:
+    "Instagram couldn't complete authorization. Please try connecting again.",
+  rate_limited:
+    "Instagram is temporarily busy right now. Wait a moment and try connecting again.",
+  api_error:
+    "Instagram returned a temporary error while connecting. Please try again.",
 };
 
 export default async function AccountsPage(props: PageProps<"/accounts">) {
@@ -77,11 +82,11 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
   return (
     <div className="flex flex-col gap-6 max-w-2xl">
       <WorkspaceScopeBanner />
-      <h1 className="text-2xl font-semibold">Accounts</h1>
+      <h1 className="text-2xl font-semibold">Instagram</h1>
 
       {errorCode && (
         <div className="text-sm rounded-md border border-destructive/50 p-3 text-destructive">
-          {ERROR_MESSAGES[errorCode] ?? `Connection failed: ${errorCode}`}
+          {ERROR_MESSAGES[errorCode] ?? "We couldn't connect your Instagram account. Please try again."}
         </div>
       )}
 

@@ -300,7 +300,7 @@ function QuickIdeaDialogBody({
 
             <div className="flex flex-col gap-1.5">
               <label htmlFor="quick-idea-pillar" className="text-xs font-medium text-muted-foreground">
-                Content Pillar (optional)
+                Main Topic (optional)
               </label>
               <Input
                 id="quick-idea-pillar"

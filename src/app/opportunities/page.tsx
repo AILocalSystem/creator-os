@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { db } from "@/lib/db";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
@@ -9,7 +10,12 @@ import {
   type PublishedPerformanceContext,
 } from "@/lib/analytics/performance-context";
 import { computeAudienceDemands, type AudienceDemand } from "@/lib/demand/compute-audience-demand";
-import { getAuthorDisplay } from "@/lib/display";
+import {
+  formatDemandSlugLabel,
+  formatPlatformLabel,
+  formatPrimaryCategoryLabel,
+  getAuthorDisplay,
+} from "@/lib/display";
 import { discoverContentPatterns } from "@/lib/intelligence/pattern-discovery";
 import {
   getPerformanceIntelligenceData,
@@ -288,9 +294,12 @@ export default async function OpportunitiesPage() {
 
         <div className="flex flex-col gap-6 min-w-0">
           {accountData.length === 0 && (
-            <p className="text-sm text-muted-foreground">
-              No Instagram account in this view yet.
-            </p>
+            <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+              <span>No Instagram account connected in this workspace yet.</span>
+              <Link href="/accounts" className="underline underline-offset-2 text-foreground font-medium">
+                Go to Instagram Setup →
+              </Link>
+            </div>
           )}
           {accountData.map((entry) => (
             <RecommendationsPanel
@@ -315,9 +324,17 @@ export default async function OpportunitiesPage() {
           </p>
         </div>
         {accountData.every(({ demands }) => demands.length === 0) && (
-          <p className="text-sm text-muted-foreground">
-            No audience demands yet — analyze comments in this view first.
-          </p>
+          <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+            <span>No audience demands detected yet — sync and analyze comments first.</span>
+            <div className="flex flex-wrap gap-3 text-xs font-medium text-foreground">
+              <Link href="/accounts" className="underline underline-offset-2">
+                Go to Instagram Setup →
+              </Link>
+              <Link href="/today" className="underline underline-offset-2">
+                Analyze Comments in Today →
+              </Link>
+            </div>
+          </div>
         )}
         {accountData.map(({ account, demands, performanceContext }) => (
           <div key={account.id} className="flex flex-col gap-3 min-w-0">
@@ -332,7 +349,11 @@ export default async function OpportunitiesPage() {
               context={performanceContext}
             />
             {demands.map((demand) => (
-              <AudienceDemandCard key={demand.key} demand={demand} />
+              <AudienceDemandCard
+                key={demand.key}
+                demand={demand}
+                accountId={account.id}
+              />
             ))}
           </div>
         ))}
@@ -340,11 +361,19 @@ export default async function OpportunitiesPage() {
 
       {/* Content Opportunities (Preserved Legacy Evidence View) */}
       <section className="flex flex-col gap-6 min-w-0">
-        <h2 className="text-2xl font-semibold">Content Opportunities</h2>
+        <h2 className="text-2xl font-semibold">Topic Signals</h2>
         {opportunities.length === 0 && (
-          <p className="text-sm text-muted-foreground">
-            No opportunities yet in this view — analyze comments first.
-          </p>
+          <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+            <span>No topic signals detected yet — sync and analyze comments first.</span>
+            <div className="flex flex-wrap gap-3 text-xs font-medium text-foreground">
+              <Link href="/accounts" className="underline underline-offset-2">
+                Go to Instagram Setup →
+              </Link>
+              <Link href="/today" className="underline underline-offset-2">
+                Analyze Comments in Today →
+              </Link>
+            </div>
+          </div>
         )}
         {opportunities.map((opp) => {
           const evidence = opp.clusters.flatMap((c) => c.members);
@@ -389,7 +418,7 @@ export default async function OpportunitiesPage() {
                         className="text-sm flex flex-wrap sm:flex-nowrap items-start gap-2 min-w-0"
                       >
                         <Badge variant="outline" className="shrink-0">
-                          {m.interaction.platform}
+                          {formatPlatformLabel(m.interaction.platform) || m.interaction.platform}
                         </Badge>
                         <span className="break-words min-w-0">
                           {m.interaction.text}
@@ -473,10 +502,11 @@ function PublishedPerformanceContextPanel({
                     </div>
                   </div>
                   <div className="rounded-md border bg-background p-2 min-w-0">
-                    <div className="text-muted-foreground">Median ER (Reach)</div>
+                    <div className="text-muted-foreground">Median Engagement Rate</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {formatMetricPct(baseline.medianErByReach)}
                     </div>
+                    <div className="text-[10px] text-muted-foreground">by reach</div>
                   </div>
                   <div className="rounded-md border bg-background p-2 min-w-0">
                     <div className="text-muted-foreground">Median Save Rate</div>
@@ -507,7 +537,7 @@ function PublishedPerformanceContextPanel({
                           {p.pillar}: {p.postCount} post
                           {p.postCount === 1 ? "" : "s"} ·{" "}
                           {formatMetricNum(p.avgViews)} avg views ·{" "}
-                          {formatMetricPct(p.medianErByReach)} ER · {p.leadCount}{" "}
+                          {formatMetricPct(p.medianErByReach)} Engagement Rate · {p.leadCount}{" "}
                           enquir{p.leadCount === 1 ? "y" : "ies"}
                         </Badge>
                       ))}
@@ -526,8 +556,8 @@ function PublishedPerformanceContextPanel({
                           key={d.demandKey}
                           className="rounded-md border bg-background px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 min-w-0"
                         >
-                          <span className="font-mono text-[11px] font-medium text-foreground break-all">
-                            {d.demandKey}
+                          <span className="text-xs font-medium text-foreground break-words">
+                            {formatDemandSlugLabel(d.demandKey)}
                           </span>
                           <span className="text-muted-foreground break-words">
                             {d.summaryText}
@@ -546,14 +576,29 @@ function PublishedPerformanceContextPanel({
   );
 }
 
-function AudienceDemandCard({ demand }: { demand: AudienceDemand }) {
+function AudienceDemandCard({
+  demand,
+  accountId,
+}: {
+  demand: AudienceDemand;
+  accountId: string;
+}) {
+  const studioHref = `/studio/new?topic=${encodeURIComponent(demand.label)}&accountId=${encodeURIComponent(accountId)}`;
   return (
     <Card className="min-w-0">
       <CardHeader className="flex flex-wrap flex-row items-center justify-between gap-2">
         <CardTitle className="break-words min-w-0">{demand.label}</CardTitle>
-        <span className="text-2xl font-semibold tabular-nums shrink-0">
-          {demand.demandScore}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <Badge variant="secondary" className="tabular-nums">
+            Demand {demand.demandScore}
+          </Badge>
+          <Link
+            href={studioHref}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            Draft in Studio
+          </Link>
+        </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3 min-w-0">
         <div className="flex gap-2 flex-wrap text-xs">
@@ -572,7 +617,7 @@ function AudienceDemandCard({ demand }: { demand: AudienceDemand }) {
               variant="secondary"
               className="whitespace-normal text-left h-auto py-0.5"
             >
-              {category.replaceAll("_", " ").toLowerCase()} × {count}
+              {formatPrimaryCategoryLabel(category)} × {count}
             </Badge>
           ))}
         </div>

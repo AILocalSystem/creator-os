@@ -77,7 +77,7 @@ function formatSignedPctVsUsual(value: number | null): string | null {
 
 function formatSignedPpVsUsual(value: number | null): string | null {
   if (value === null || !Number.isFinite(value)) return null;
-  return `${value > 0 ? "+" : ""}${value.toFixed(2)} pp vs usual`;
+  return `${value > 0 ? "+" : ""}${value.toFixed(2)} pts vs usual`;
 }
 
 function formatDeltaBadgeClass(value: number | null): string {
@@ -93,7 +93,10 @@ function formatDeltaBadgeClass(value: number | null): string {
   return "text-muted-foreground";
 }
 
-function buildExperimentStudioHref(prefill: ExperimentStudioPrefill): string {
+function buildExperimentStudioHref(
+  prefill: ExperimentStudioPrefill,
+  experimentId?: string
+): string {
   const params = new URLSearchParams();
   if (prefill.topic.trim()) {
     params.set("topic", prefill.topic.trim().slice(0, 160));
@@ -106,6 +109,9 @@ function buildExperimentStudioHref(prefill: ExperimentStudioPrefill): string {
   }
   if (prefill.accountId?.trim()) {
     params.set("accountId", prefill.accountId.trim());
+  }
+  if (experimentId?.trim()) {
+    params.set("experimentId", experimentId.trim());
   }
   const qs = params.toString();
   return qs ? `/studio/new?${qs}` : "/studio/new";
@@ -546,7 +552,7 @@ function ExperimentCard({
           a draft automatically.
         </span>
         <Link
-          href={buildExperimentStudioHref(experiment.studioPrefill)}
+          href={buildExperimentStudioHref(experiment.studioPrefill, experiment.id)}
           className={`${buttonVariants({ size: "sm", variant: "default" })} w-full sm:w-auto justify-center shrink-0`}
         >
           <Sparkles className="size-3.5 shrink-0" />
@@ -612,8 +618,9 @@ export function WhatCanILearnPanel({
                     variant="outline"
                     className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
                   >
-                    Baseline: {summary.baseline.canonicalFormatLabel} (n=
-                    {summary.baseline.sampleCount})
+                    Baseline: {summary.baseline.canonicalFormatLabel} (
+                    {summary.baseline.sampleCount}{" "}
+                    {summary.baseline.sampleCount === 1 ? "post" : "posts"})
                   </Badge>
                 )}
             </div>

@@ -28,20 +28,27 @@ function formatSyncFailureReason(bucket: SyncOperationBucket, status: string): s
   return status === "partial" ? "Sync partial" : "Sync failed";
 }
 
+export type ActionCenterLeadFilter = "active" | "contacted" | "all";
+
 // Everything here reads real tables — nothing is hard-coded (spec §17 of
 // Phase 4.5: "the exact numbers must come from the current dataset"). If no
 // analysis has run yet, business/content/attention are legitimately empty;
 // community can still be non-empty since it only needs raw interaction
 // history, not AI output.
-export async function getActionCenterData(options?: { accountIds?: string[]; now?: Date }) {
+export async function getActionCenterData(options?: {
+  accountIds?: string[];
+  now?: Date;
+  leadFilter?: ActionCenterLeadFilter;
+}) {
   const accountIds = options?.accountIds;
   const now = options?.now ?? new Date();
+  const leadFilter = options?.leadFilter ?? "active";
   const lookbackSince = new Date(now.getTime() - ATTENTION_SYNC_LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
   const accountFilter = accountIds ? { accountId: { in: accountIds } } : undefined;
   const hasScopedAccounts = accountIds === undefined || accountIds.length > 0;
 
   const [
-    leads,
+    allScopedLeads,
     communityMembers,
     scopedAccounts,
     opportunities,
@@ -50,17 +57,14 @@ export async function getActionCenterData(options?: { accountIds?: string[]; now
     successfulSyncRuns,
   ] = await Promise.all([
     db.lead.findMany({
-      where: {
-        status: { notIn: ["not_relevant", "closed"] },
-        ...(accountIds
-          ? {
-              OR: [
-                { interaction: { accountId: { in: accountIds } } },
-                { content: { accountId: { in: accountIds } } },
-              ],
-            }
-          : {}),
-      },
+      where: accountIds
+        ? {
+            OR: [
+              { interaction: { accountId: { in: accountIds } } },
+              { content: { accountId: { in: accountIds } } },
+            ],
+          }
+        : undefined,
       orderBy: { score: "desc" },
       include: {
         interaction: {
@@ -152,7 +156,18 @@ export async function getActionCenterData(options?: { accountIds?: string[]; now
       : Promise.resolve([]),
   ]);
 
-  const business = leads.map((lead) => ({
+  const activeLeads = allScopedLeads.filter(
+    (lead) => lead.status !== "contacted" && lead.status !== "not_relevant" && lead.status !== "closed"
+  );
+  const contactedLeads = allScopedLeads.filter((lead) => lead.status === "contacted");
+  const selectedLeads =
+    leadFilter === "all"
+      ? allScopedLeads
+      : leadFilter === "contacted"
+        ? contactedLeads
+        : activeLeads;
+
+  const mapLeadItem = (lead: (typeof allScopedLeads)[number]) => ({
     id: lead.id,
     platform: lead.platform,
     author: lead.interaction ? getAuthorDisplay(lead.interaction) : null,
@@ -165,7 +180,9 @@ export async function getActionCenterData(options?: { accountIds?: string[]; now
     confidence: lead.interaction?.analysis?.confidence ?? null,
     factors: JSON.parse(lead.scoreFactors ?? "[]") as string[],
     recommendedAction: recommendedAction(lead.intent as LeadIntent | null),
-  }));
+  });
+
+  const business = selectedLeads.map(mapLeadItem);
 
   const community = communityMembers
     .filter((cm) => !isCreatorAudienceMember(scopedAccounts, cm.audienceMember))
@@ -242,9 +259,13 @@ export async function getActionCenterData(options?: { accountIds?: string[]; now
   ];
 
   const counts = {
-    business: business.filter((b) => b.intent && !TEACHING_INTENTS.includes(b.intent) && b.intent !== "WEBINAR").length,
-    teaching: business.filter((b) => b.intent && TEACHING_INTENTS.includes(b.intent)).length,
-    webinar: business.filter((b) => b.intent === "WEBINAR").length,
+    business: activeLeads.filter(
+      (b) => b.intent && !TEACHING_INTENTS.includes(b.intent as LeadIntent) && b.intent !== "WEBINAR"
+    ).length,
+    teaching: activeLeads.filter(
+      (b) => b.intent && TEACHING_INTENTS.includes(b.intent as LeadIntent)
+    ).length,
+    webinar: activeLeads.filter((b) => b.intent === "WEBINAR").length,
     meaningfulCommunity: community.length,
     returningEngagers: community.filter((c) => c.state === "returning_engager").length,
     collaborators: community.filter((c) => c.state === "potential_collaborator").length,
@@ -253,7 +274,16 @@ export async function getActionCenterData(options?: { accountIds?: string[]; now
     importantUnanswered: attentionAnalyses.filter((a) => a.requiresHumanReview).length,
   };
 
-  return { business, community, content, attention, counts };
+  return {
+    business,
+    community,
+    content,
+    attention,
+    counts,
+    activeBusinessCount: activeLeads.length,
+    contactedCount: contactedLeads.length,
+    allBusinessCount: allScopedLeads.length,
+  };
 }
 
 export type ActionCenterData = Awaited<ReturnType<typeof getActionCenterData>>;

@@ -274,11 +274,11 @@ export function StudioErrorBanner({
             <AlertTriangle className="size-4 shrink-0" />
             <span>
               {isQuota
-                ? "Gemini quota or rate limit reached"
+                ? "AI usage limit reached"
                 : code === "conflict"
                 ? "Draft updated elsewhere"
                 : code === "invalid_output"
-                ? "AI output failed validation"
+                ? "Could not format AI draft cleanly"
                 : "Could not complete Studio action"}
             </span>
           </div>

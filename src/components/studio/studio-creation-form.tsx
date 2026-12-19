@@ -35,7 +35,12 @@ import {
   type StudioTone,
 } from "@/lib/studio/constants";
 import type { StudioAccountLearningContext } from "@/lib/studio/account-learning-context";
-import type { StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
+import type {
+  SourceRecommendationContext,
+  StudioBrief,
+  StudioContentItem,
+  StudioErrorCode,
+} from "@/lib/studio/schema";
 
 export interface ScopedInstagramAccountOption {
   id: string;
@@ -57,6 +62,9 @@ export function StudioCreationForm({
     pillar?: string;
     objective?: string;
     accountId?: string;
+    experimentId?: string;
+    sourcePostId?: string;
+    experimentSourceContext?: SourceRecommendationContext | null;
   };
   learningByAccount?: Record<string, StudioAccountLearningContext>;
   missingRequestedDraft?: boolean;
@@ -225,6 +233,8 @@ export function StudioCreationForm({
         seriesOrCampaign: trimmedSeries,
         format: plannerFormat,
         coreIdea: objective.trim() || null,
+        experimentId: initialPrefill?.experimentId,
+        sourcePostId: initialPrefill?.sourcePostId,
         brief,
         generateNow: true,
       });
@@ -295,6 +305,8 @@ export function StudioCreationForm({
         seriesOrCampaign: trimmedSeries,
         format: plannerFormat,
         coreIdea: objective.trim() || null,
+        experimentId: initialPrefill?.experimentId,
+        sourcePostId: initialPrefill?.sourcePostId,
         brief,
         generateNow: false,
       });
@@ -415,7 +427,7 @@ export function StudioCreationForm({
               <CardDescription>
                 {existingDraft
                   ? "Adjust language, tone, target duration, or objective before generating the 6-section script and publishing assets."
-                  : "Define your topic, intended audience, and voice defaults. Generating runs one structured Gemini call."}
+                  : "Define your topic, intended audience, and voice defaults. Generates a 6-beat Reel script, captions, CTAs, and hashtags in one step."}
               </CardDescription>
             </CardHeader>
 
@@ -882,7 +894,11 @@ export function StudioCreationForm({
         <div className="lg:col-span-5">
           <PinnedEvidencePanel
             sourceKind={existingDraft?.sourceKind ?? "manual"}
-            sourceContext={existingDraft?.sourceContext ?? null}
+            sourceContext={
+              existingDraft?.sourceContext ??
+              initialPrefill?.experimentSourceContext ??
+              null
+            }
             compact
           />
         </div>

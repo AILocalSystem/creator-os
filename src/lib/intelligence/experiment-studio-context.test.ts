@@ -131,7 +131,7 @@ test("resolveExperimentStudioContext resolves genuine experiment and sourcePost 
       shares: 12,
     });
 
-    const post3 = await seedVerifiedReel({
+    await seedVerifiedReel({
       accountId: fixture.account.id,
       platformContentId: `exp-3-${fixture.tag}`,
       title: "WhatsApp Bot Fallbacks",

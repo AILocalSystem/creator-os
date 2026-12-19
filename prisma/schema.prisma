@@ -32,8 +32,12 @@ model Account {
   content       Content[]
   interactions  Interaction[]
   syncRuns      SyncRun[]
-  conversations Conversation[]
-  masterContent MasterContent[]
+  conversations    Conversation[]
+  masterContent        MasterContent[]
+  accountSnapshots       AccountAnalyticsSnapshot[]
+  accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
+  contentClassifications ContentClassification[]
+  recommendations        ContentRecommendation[]
 
   @@unique([platform, platformAccountId])
 }
@@ -48,7 +52,11 @@ model MasterContent {
   coreIdea             String?
   cta                  String?
   script               String?
-  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published
+  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published | rejected
+  format               String    @default("talking_head_reel") // STUDIO_FORMATS | PLANNER_CONTENT_FORMATS
+  seriesOrCampaign     String?
+  plannedFor           DateTime? // Canonical UTC instant representing editorial planning date/time (NOT publishing authorization)
+  plannedTimezone      String? // IANA timezone identifier, e.g. "Asia/Kolkata" when plannedFor is set; null otherwise
   sourceKind           String    @default("manual") // recommendation | manual
   sourceContextJson    String?
   briefJson            String?
@@ -60,11 +68,13 @@ model MasterContent {
   createdAt            DateTime  @default(now())
   updatedAt            DateTime  @updatedAt
 
-  account Account   @relation(fields: [accountId], references: [id], onDelete: Cascade)
-  content Content[]
+  account         Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  content         Content[]
+  recommendations ContentRecommendation[]
 
   @@index([accountId, status])
   @@index([accountId, updatedAt])
+  @@index([accountId, plannedFor])
 }
 
 model Content {
@@ -80,9 +90,12 @@ model Content {
   thumbnailUrl     String?
   publishedAt      DateTime?
   duration         Int?
-  status           String   @default("published")
-  masterContentId  String?
-  metadata         String? // JSON blob for platform-specific extras
+  status             String    @default("published")
+  masterContentId    String?
+  mediaProductType   String? // "REELS" | "FEED" | "CAROUSEL_ALBUM" | "STORY" | "AD"
+  isStandalone       Boolean   @default(false)
+  lastInsightsSyncAt DateTime?
+  metadata           String? // JSON blob for platform-specific extras
   createdAt        DateTime @default(now())
   updatedAt        DateTime @updatedAt
 
@@ -91,6 +104,7 @@ model Content {
   interactions  Interaction[]
   snapshots     AnalyticsSnapshot[]
   leads         Lead[]
+  classification ContentClassification?
 
   @@unique([platform, accountId, platformContentId])
   @@index([masterContentId])
@@ -349,21 +363,165 @@ model ContentPillar {
 }
 
 model AnalyticsSnapshot {
-  id            String   @id @default(cuid())
-  contentId     String
-  capturedAt    DateTime @default(now())
-  views         Int?
-  reach         Int?
-  likes         Int?
-  comments      Int?
-  shares        Int?
-  saves         Int?
-  engagementRate Float?
-  rawMetadata    String? // JSON blob
+  id                String   @id @default(cuid())
+  contentId         String
+  syncRunId         String?
+  capturedAt        DateTime @default(now())
+  snapshotDateKey   String   @default("")
+  apiVersion        String?
+  sourceType        String   @default("instagram_insights")
+  status            String   @default("ok")
+  views             Int?
+  reach             Int?
+  likes             Int?
+  comments          Int?
+  shares            Int?
+  saves             Int?
+  totalInteractions Int?
+  avgWatchTimeMs    Int?
+  totalWatchTimeMs  Int?
+  profileVisits     Int?
+  followsGained     Int?
+  engagementRate    Float?
+  metricStatusJson  String?
+  errorMessage      String?
+  rawMetadata       String? // JSON blob
 
-  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  content Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
 
   @@index([contentId, capturedAt])
+  @@index([contentId, snapshotDateKey])
+}
+
+model AccountAnalyticsSnapshot {
+  id                 String   @id @default(cuid())
+  accountId          String
+  syncRunId          String?
+  capturedAt         DateTime @default(now())
+  periodDateKey      String
+  periodStart        DateTime
+  periodEnd          DateTime
+  apiVersion         String?
+  status             String   @default("ok")
+  followerCountTotal Int?
+  views              Int?
+  reach              Int?
+  accountsEngaged    Int?
+  totalInteractions  Int?
+  profileViews       Int?
+  profileLinksTaps   Int?
+  follows            Int?
+  unfollows          Int?
+  metricStatusJson   String?
+  errorMessage       String?
+  rawMetadata        String?
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, periodDateKey])
+  @@index([accountId, capturedAt])
+}
+
+model AccountAnalyticsPeriodSnapshot {
+  id                 String   @id @default(cuid())
+  accountId          String
+  syncRunId          String?
+  capturedAt         DateTime @default(now())
+  rangeDays          Int
+  periodDateKeyStart String
+  periodDateKeyEnd   String
+  periodStart        DateTime
+  periodEnd          DateTime
+  apiVersion         String?
+  status             String   @default("ok")
+  followerCountTotal Int?
+  uniqueReach        Int?
+  views              Int?
+  accountsEngaged    Int?
+  totalInteractions  Int?
+  profileViews       Int?
+  profileLinksTaps   Int?
+  metricStatusJson   String?
+  errorMessage       String?
+  rawMetadata        String?
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, rangeDays, periodDateKeyStart, periodDateKeyEnd])
+  @@index([accountId, rangeDays, capturedAt])
+  @@index([accountId, capturedAt])
+}
+
+model ContentClassification {
+  id                   String   @id @default(cuid())
+  contentId            String   @unique
+  accountId            String
+  pillar               String?
+  editorialFormat      String? // talking_head_reel | educational_short | demo_walkthrough | carousel | single_post | other
+  language             String? // hinglish | english | hindi_english_mix
+  tone                 String? // practical_direct | conversational_casual | founder_story | educational_breakdown
+  hookText             String?
+  hookTextOrigin       String? // caption_excerpt | manual_verified | master_synced
+  hookPattern          String? // question | problem_callout | contrarian | direct_howto | demo_first | story | statement
+  ctaText              String?
+  ctaType              String? // keyword_comment | link_in_bio | follow | save_share | dm_inquiry | none
+  classificationSource String   @default("manual") // manual | ai_inferred | master_synced
+  aiConfidence         Float?
+  aiSuggestionJson     String? // staged caption-derived AI suggestion for human review before acceptance
+  manuallyVerified     Boolean  @default(false)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, updatedAt])
+  @@index([accountId, pillar])
+}
+
+model ContentRecommendation {
+  id                      String    @id @default(cuid())
+  accountId               String
+  batchId                 String
+  status                  String    @default("active") // "active" | "saved" | "dismissed" | "archived"
+  topic                   String
+  mainTopic               String?
+  suggestedAngle          String
+  suggestedHook           String
+  suggestedVideoStyle     String?
+  whyRelevant             String
+  evidenceBasis           String
+  whyAudienceWantsIt      String
+  underlyingProblem       String
+  demandStrength          Int       @default(0)
+  businessRelevance       Int       @default(0)
+  sourceDemandKeysJson    String // JSON string[]
+  demandEvidenceJson      String // JSON array
+  performanceEvidenceJson String? // JSON summary of 7B/7C performance
+  businessEvidenceJson    String? // JSON summary of attributed enquiry evidence
+  experimentJson          String? // JSON experiment details
+  confidenceLevel         String    @default("limited") // "strong" | "moderate" | "limited"
+  limitationsNote         String?
+  signatureKey            String
+  modelProvider           String?
+  modelName               String?
+  savedMasterContentId    String?
+  savedAt                 DateTime?
+  dismissedAt             DateTime?
+  reviewedAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  account            Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  savedMasterContent MasterContent? @relation(fields: [savedMasterContentId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, status, createdAt])
+  @@index([accountId, signatureKey])
+  @@index([accountId, batchId])
 }
 
 model Automation {
@@ -400,7 +558,10 @@ model SyncRun {
   startedAt      DateTime  @default(now())
   finishedAt     DateTime?
 
-  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  account              Account                          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  mediaSnapshots       AnalyticsSnapshot[]
+  accountSnapshots     AccountAnalyticsSnapshot[]
+  accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
 }
 
 model SystemLog {

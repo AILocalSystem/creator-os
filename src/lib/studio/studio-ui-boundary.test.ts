@@ -57,29 +57,38 @@ test("studio client components and nav.tsx never import server-only modules", ()
   }
 });
 
-test("nav.tsx includes Content Studio between Opportunities and Content while preserving existing routes", () => {
+test("nav.tsx includes the 7 creator navigation routes in expected order", () => {
   const navPath = path.join(ROOT_DIR, "src", "components", "nav.tsx");
   const content = fs.readFileSync(navPath, "utf8");
 
   const expectedLinks = [
-    "/today",
-    "/",
-    "/opportunities",
-    "/studio",
-    "/content",
-    "/comments",
-    "/leads",
-    "/accounts",
+    { href: "/today", label: "Today" },
+    { href: "/opportunities", label: "Ideas" },
+    { href: "/studio", label: "Studio" },
+    { href: "/studio/calendar", label: "Calendar" },
+    { href: "/analytics", label: "Analytics" },
+    { href: "/comments", label: "Comments" },
+    { href: "/accounts", label: "Instagram" },
   ];
-  for (const href of expectedLinks) {
-    assert.ok(content.includes(`href: "${href}"`), `nav.tsx must retain link ${href}`);
+
+  let prevIdx = -1;
+  for (const item of expectedLinks) {
+    const hrefToken = `href: "${item.href}"`;
+    const idx = content.indexOf(hrefToken);
+    assert.ok(idx !== -1, `nav.tsx must include link ${item.href}`);
+    assert.ok(
+      content.includes(`label: "${item.label}"`),
+      `nav.tsx must include label ${item.label}`
+    );
+    assert.ok(idx > prevIdx, `nav.tsx must place ${item.href} after previous nav item`);
+    prevIdx = idx;
   }
 
-  const oppIdx = content.indexOf('href: "/opportunities"');
-  const studioIdx = content.indexOf('href: "/studio"');
-  const contentIdx = content.indexOf('href: "/content"');
-  assert.ok(
-    oppIdx !== -1 && studioIdx !== -1 && contentIdx !== -1 && oppIdx < studioIdx && studioIdx < contentIdx,
-    "nav.tsx should place /studio between /opportunities and /content"
-  );
+  for (const removedHref of ['href: "/"', 'href: "/content"', 'href: "/leads"']) {
+    assert.equal(
+      content.includes(removedHref),
+      false,
+      `nav.tsx must not include consolidated route ${removedHref}`
+    );
+  }
 });

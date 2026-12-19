@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { formatPlatformLabel } from "@/lib/display";
 import { PLATFORMS } from "@/lib/enums";
 import { parseCommentStatusFilter, type CommentStatusFilter } from "@/lib/comments/comment-status-filter";
 
@@ -36,14 +37,14 @@ function CommentsFilterForm({
         value={urlPlatform || "all"}
         onValueChange={(v) => onSetParam("platform", !v || v === "all" ? "" : v)}
       >
-        <SelectTrigger className="w-40">
+        <SelectTrigger className="w-full sm:w-40">
           <SelectValue placeholder="Platform" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All platforms</SelectItem>
           {PLATFORMS.map((p) => (
             <SelectItem key={p} value={p}>
-              {p}
+              {formatPlatformLabel(p) || p}
             </SelectItem>
           ))}
         </SelectContent>
@@ -52,21 +53,21 @@ function CommentsFilterForm({
         value={urlStatus}
         onValueChange={(v) => onSetParam("status", !v || v === "all" ? "" : v)}
       >
-        <SelectTrigger className="w-48">
+        <SelectTrigger className="w-full sm:w-48">
           <SelectValue placeholder="Status" />
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All statuses</SelectItem>
           <SelectItem value="pending">Pending analysis</SelectItem>
           <SelectItem value="analyzed">Analyzed</SelectItem>
-          <SelectItem value="creator_excluded">Creator (excluded)</SelectItem>
+          <SelectItem value="creator_excluded">Your replies (excluded)</SelectItem>
         </SelectContent>
       </Select>
       <Input
         placeholder="Search comment text or author..."
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="max-w-sm"
+        className="w-full sm:max-w-sm"
       />
       <Button type="submit" size="sm" variant="secondary">
         Search

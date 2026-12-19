@@ -2,7 +2,18 @@
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, FileText, Plus, Search, Sparkles } from "lucide-react";
+import { useRouter } from "next/navigation";
+import {
+  ArrowRight,
+  CalendarClock,
+  Clock,
+  FileText,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Search,
+  Sparkles,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
@@ -10,43 +21,57 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
+  CalendarDisplayStateBadge,
   ReviewStatusBadge,
   ScriptPackageOriginBadge,
   SourceKindBadge,
 } from "@/components/studio/studio-status-badges";
+import { restoreMasterContentAction } from "@/app/studio/calendar/actions";
+import { getCalendarDisplayState } from "@/lib/calendar/lifecycle";
 import {
+  DEFAULT_CREATOR_TIMEZONE,
+  formatZonedDateTime,
+} from "@/lib/calendar/timezone";
+import { formatIstTimestamp } from "@/lib/display";
+import {
+  PLANNER_FORMAT_LABELS,
   STUDIO_LANGUAGE_LABELS,
   STUDIO_TONE_LABELS,
 } from "@/lib/studio/constants";
 import type { StudioContentItem } from "@/lib/studio/schema";
 
-type StatusBucket = "all" | "ideas" | "scripted" | "approved";
+type StatusBucket = "all" | "ideas" | "scripted" | "approved" | "planned" | "archived";
 type SourceFilter = "all" | "recommendation" | "manual";
+
+function isArchivedItem(item: StudioContentItem): boolean {
+  return item.status === "rejected";
+}
 
 function isSavedIdea(item: StudioContentItem): boolean {
   return item.status === "idea" && !item.scriptPackage;
 }
 
 function isApprovedItem(item: StudioContentItem): boolean {
-  return item.reviewStatus === "approved" || item.status === "ready";
+  return (
+    !isArchivedItem(item) &&
+    (item.reviewStatus === "approved" ||
+      item.status === "ready" ||
+      item.status === "scheduled")
+  );
+}
+
+function isPlannedItem(item: StudioContentItem): boolean {
+  return !isArchivedItem(item) && item.plannedFor !== null;
 }
 
 function matchesStatusBucket(item: StudioContentItem, bucket: StatusBucket): boolean {
+  if (bucket === "archived") return isArchivedItem(item);
+  if (isArchivedItem(item)) return false;
   if (bucket === "all") return true;
   if (bucket === "ideas") return isSavedIdea(item);
   if (bucket === "approved") return isApprovedItem(item);
+  if (bucket === "planned") return isPlannedItem(item);
   return Boolean(item.scriptPackage) && !isApprovedItem(item);
-}
-
-function formatUtcDateLabel(iso: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso.slice(0, 10);
-  return new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(date);
 }
 
 export function StudioLandingClient({
@@ -60,16 +85,30 @@ export function StudioLandingClient({
   hasAccountsInScope: boolean;
   mode: "real" | "demo";
 }) {
+  const router = useRouter();
   const [statusBucket, setStatusBucket] = useState<StatusBucket>("all");
   const [sourceFilter, setSourceFilter] = useState<SourceFilter>("all");
   const [pillarFilter, setPillarFilter] = useState<string>("all");
   const [query, setQuery] = useState("");
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [restoreError, setRestoreError] = useState<string | null>(null);
 
   const counts = useMemo(() => {
+    let all = 0;
     let ideas = 0;
     let scripted = 0;
     let approved = 0;
+    let planned = 0;
+    let archived = 0;
     for (const item of items) {
+      if (isArchivedItem(item)) {
+        archived += 1;
+        continue;
+      }
+      all += 1;
+      if (item.plannedFor !== null) {
+        planned += 1;
+      }
       if (isSavedIdea(item)) {
         ideas += 1;
       } else if (isApprovedItem(item)) {
@@ -78,7 +117,7 @@ export function StudioLandingClient({
         scripted += 1;
       }
     }
-    return { all: items.length, ideas, scripted, approved };
+    return { all, ideas, scripted, approved, planned, archived };
   }, [items]);
 
   const availablePillars = useMemo(() => {
@@ -175,23 +214,58 @@ export function StudioLandingClient({
     );
   }
 
+  async function handleRestoreDraft(itemId: string) {
+    setRestoreError(null);
+    setRestoringId(itemId);
+    try {
+      const res = await restoreMasterContentAction({ masterContentId: itemId });
+      if (!res.ok) {
+        setRestoreError(res.error);
+        return;
+      }
+      router.refresh();
+    } catch (err) {
+      setRestoreError(err instanceof Error ? err.message : "Failed to restore draft");
+    } finally {
+      setRestoringId(null);
+    }
+  }
+
   return (
     <div className="flex flex-col gap-6">
+      {restoreError && (
+        <div
+          role="alert"
+          className="rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-xs text-destructive"
+        >
+          {restoreError}
+        </div>
+      )}
+
       <div className="flex flex-col gap-3 rounded-xl border bg-card p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <Tabs
             value={statusBucket}
             onValueChange={(value) => {
-              if (value === "all" || value === "ideas" || value === "scripted" || value === "approved") {
+              if (
+                value === "all" ||
+                value === "ideas" ||
+                value === "scripted" ||
+                value === "approved" ||
+                value === "planned" ||
+                value === "archived"
+              ) {
                 setStatusBucket(value);
               }
             }}
           >
-            <TabsList>
+            <TabsList className="flex-wrap h-auto">
               <TabsTrigger value="all">All ({counts.all})</TabsTrigger>
               <TabsTrigger value="ideas">Saved Ideas ({counts.ideas})</TabsTrigger>
               <TabsTrigger value="scripted">Scripted ({counts.scripted})</TabsTrigger>
               <TabsTrigger value="approved">Approved ({counts.approved})</TabsTrigger>
+              <TabsTrigger value="planned">Scheduled / Planned ({counts.planned})</TabsTrigger>
+              <TabsTrigger value="archived">Archived ({counts.archived})</TabsTrigger>
             </TabsList>
           </Tabs>
 
@@ -199,6 +273,7 @@ export function StudioLandingClient({
             <Badge variant="outline">{counts.ideas} ideas ready to script</Badge>
             <Badge variant="outline">{counts.scripted} in review</Badge>
             <Badge variant="outline">{counts.approved} approved</Badge>
+            <Badge variant="outline">{counts.planned} planned</Badge>
           </div>
         </div>
 
@@ -206,7 +281,7 @@ export function StudioLandingClient({
           <div className="relative flex-1 min-w-56 max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
             <Input
-              placeholder="Search title, topic, or pillar…"
+              placeholder="Search title, topic, or main topic…"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               className="pl-8"
@@ -248,11 +323,11 @@ export function StudioLandingClient({
             >
               <SelectTrigger className="w-48">
                 <SelectValue>
-                  {(v: string | null) => (v && v !== "all" ? v : "All pillars")}
+                  {(v: string | null) => (v && v !== "all" ? v : "All main topics")}
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All pillars</SelectItem>
+                <SelectItem value="all">All main topics</SelectItem>
                 {availablePillars.map((pillar) => (
                   <SelectItem key={pillar} value={pillar}>
                     {pillar}
@@ -303,7 +378,20 @@ export function StudioLandingClient({
         <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           {filteredItems.map((item) => {
             const ideaOnly = isSavedIdea(item);
+            const archived = isArchivedItem(item);
             const username = accountUsernames[item.accountId];
+            const displayState = getCalendarDisplayState({
+              status: item.status,
+              reviewStatus: item.reviewStatus,
+              reviewedAt: item.reviewedAt,
+              plannedFor: item.plannedFor,
+            });
+            const plannedLabel = item.plannedFor
+              ? formatZonedDateTime(
+                  item.plannedFor,
+                  item.plannedTimezone ?? DEFAULT_CREATOR_TIMEZONE
+                )
+              : null;
             const totalEvidenceComments =
               item.sourceContext?.evidence.reduce(
                 (acc, ev) => acc + ev.supportingCommentCount,
@@ -315,9 +403,12 @@ export function StudioLandingClient({
                 <CardHeader className="gap-2">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-1.5">
+                      <CalendarDisplayStateBadge displayState={displayState} />
                       <SourceKindBadge sourceKind={item.sourceKind} />
                       <ScriptPackageOriginBadge item={item} />
-                      {!ideaOnly && <ReviewStatusBadge reviewStatus={item.reviewStatus} />}
+                      {!ideaOnly && !archived && (
+                        <ReviewStatusBadge reviewStatus={item.reviewStatus} />
+                      )}
                     </div>
                     {username && (
                       <span className="text-xs text-muted-foreground font-mono">
@@ -336,14 +427,24 @@ export function StudioLandingClient({
                   </CardTitle>
 
                   <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                    <Badge variant="outline">{PLANNER_FORMAT_LABELS[item.format]}</Badge>
                     {item.contentPillar && (
                       <Badge variant="outline">{item.contentPillar}</Badge>
+                    )}
+                    {item.seriesOrCampaign && (
+                      <Badge variant="secondary">{item.seriesOrCampaign}</Badge>
+                    )}
+                    {plannedLabel && (
+                      <Badge variant="outline" className="font-mono gap-1">
+                        <CalendarClock className="size-3" />
+                        {plannedLabel}
+                      </Badge>
                     )}
                     <span>{STUDIO_LANGUAGE_LABELS[item.brief.language]}</span>
                     <span>·</span>
                     <span>{STUDIO_TONE_LABELS[item.brief.tone]}</span>
                     <span>·</span>
-                    <span>Updated {formatUtcDateLabel(item.updatedAt)}</span>
+                    <span>Updated {formatIstTimestamp(item.updatedAt) ?? item.updatedAt}</span>
                   </div>
                 </CardHeader>
 
@@ -431,20 +532,45 @@ export function StudioLandingClient({
                   )}
                 </CardContent>
 
-                <CardFooter className="justify-between gap-2 py-3">
+                <CardFooter className="flex-wrap justify-between gap-2 py-3">
                   <span className="text-xs text-muted-foreground">
-                    {ideaOnly
+                    {archived
+                      ? "Archived draft — restore to resume active planning"
+                      : ideaOnly
                       ? "Ready for script generation"
                       : item.publishingAssets
                       ? `${item.publishingAssets.hashtags.length} hashtags · ${item.publishingAssets.keywords.length} keywords`
                       : "Script package ready"}
                   </span>
-                  <Link href={`/studio/${item.id}`}>
-                    <Button size="sm" variant={ideaOnly ? "default" : "outline"}>
-                      {ideaOnly ? "Open & Generate Script" : "Open in Studio"}
-                      <ArrowRight />
-                    </Button>
-                  </Link>
+                  <div className="flex items-center gap-2">
+                    {archived && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        disabled={restoringId === item.id}
+                        onClick={() => void handleRestoreDraft(item.id)}
+                      >
+                        {restoringId === item.id ? (
+                          <>
+                            <Loader2 className="animate-spin" />
+                            Restoring…
+                          </>
+                        ) : (
+                          <>
+                            <RotateCcw />
+                            Restore Draft
+                          </>
+                        )}
+                      </Button>
+                    )}
+                    <Link href={`/studio/${item.id}`}>
+                      <Button size="sm" variant={ideaOnly && !archived ? "default" : "outline"}>
+                        {ideaOnly && !archived ? "Open & Generate Script" : "Open in Studio"}
+                        <ArrowRight />
+                      </Button>
+                    </Link>
+                  </div>
                 </CardFooter>
               </Card>
             );

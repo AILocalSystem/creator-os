@@ -2,6 +2,12 @@
 // Content Studio v1. Never import `@/lib/db` or `@/lib/env` here.
 import { z } from "zod";
 import {
+  getCalendarDisplayState,
+  isNeedsReApproval,
+  type CalendarDisplayState,
+  type CalendarDisplayStateSubject,
+} from "@/lib/calendar/lifecycle";
+import {
   SCRIPT_SECTION_KEYS,
   SCRIPT_SECTION_LABELS,
   STUDIO_DURATION_DRIFT_TOLERANCE_SEC,
@@ -10,10 +16,18 @@ import {
   STUDIO_LANGUAGES,
   STUDIO_TONES,
   STUDIO_WORDS_PER_SECOND,
+  type CreatorTimezone,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioReviewStatus,
   type StudioSourceKind,
 } from "@/lib/studio/constants";
+
+export {
+  getCalendarDisplayState,
+  isNeedsReApproval,
+  type CalendarDisplayState,
+};
 
 export const SourceRepresentativeCommentSchema = z.object({
   interactionId: z.string().optional(),
@@ -28,6 +42,64 @@ export const SourceDemandEvidenceSchema = z.object({
   representativeComments: z.array(SourceRepresentativeCommentSchema).default([]),
 });
 
+export const RecommendationConfidenceLevelSchema = z.enum(["strong", "moderate", "limited"]);
+
+export type RecommendationConfidenceLevel = z.infer<typeof RecommendationConfidenceLevelSchema>;
+
+export const RecommendationSupportingPostSchema = z.object({
+  id: z.string().min(1),
+  snippet: z.string(),
+  views: z.number().nullable(),
+  saveRateByReach: z.number().nullable(),
+  attributedLeadCount: z.number().int().min(0),
+});
+
+export const RecommendationPerformanceEvidenceSchema = z.object({
+  hasVerifiedData: z.boolean(),
+  availability: z.enum(["sufficient", "early", "limited"]),
+  matchedMainTopic: z.string().nullable(),
+  matchedPostCount: z.number().int().min(0),
+  accountBaselinePosts: z.number().int().min(0),
+  medianViews: z.number().nullable(),
+  medianReach: z.number().nullable(),
+  medianEngagementRateByReach: z.number().nullable(),
+  medianSaveRateByReach: z.number().nullable(),
+  usualMedianViews: z.number().nullable(),
+  usualMedianSaveRateByReach: z.number().nullable(),
+  outlierWarning: z.string().nullable(),
+  supportingPosts: z.array(RecommendationSupportingPostSchema).default([]),
+  summaryText: z.string(),
+});
+
+export type RecommendationPerformanceEvidence = z.infer<
+  typeof RecommendationPerformanceEvidenceSchema
+>;
+
+export const RecommendationBusinessEvidenceSchema = z.object({
+  matchedTopicEnquiries: z.number().int().min(0),
+  matchedTopicPostsWithEnquiries: z.number().int().min(0),
+  matchedTopicHighIntentEnquiries: z.number().int().min(0),
+  accountTotalEnquiries: z.number().int().min(0),
+  demandBusinessRelevance: z.number().min(0),
+  summaryText: z.string(),
+});
+
+export type RecommendationBusinessEvidence = z.infer<
+  typeof RecommendationBusinessEvidenceSchema
+>;
+
+export const RecommendationExperimentContextSchema = z.object({
+  whatToChangeOrTest: z.string(),
+  whatToObserve: z.string(),
+  suggestedVideoStyle: z.string().nullable(),
+  supportingPostIds: z.array(z.string()).default([]),
+  disclaimer: z.string(),
+});
+
+export type RecommendationExperimentContext = z.infer<
+  typeof RecommendationExperimentContextSchema
+>;
+
 export const SourceRecommendationContextSchema = z.object({
   topic: z.string().trim().min(1),
   evidenceBasis: z.string().trim().nullable().optional(),
@@ -40,6 +112,16 @@ export const SourceRecommendationContextSchema = z.object({
   sourceDemandKeys: z.array(z.string().min(1)).default([]),
   evidence: z.array(SourceDemandEvidenceSchema).default([]),
   capturedAt: z.string().optional(),
+  // Optional Phase 7D fields (kept optional/nullable so Phase 3/4 drafts stay 100% valid).
+  recommendationId: z.string().trim().min(1).nullable().optional(),
+  mainTopic: z.string().trim().min(1).nullable().optional(),
+  suggestedVideoStyle: z.string().trim().min(1).nullable().optional(),
+  whyRelevant: z.string().trim().nullable().optional(),
+  confidenceLevel: RecommendationConfidenceLevelSchema.nullable().optional(),
+  limitationsNote: z.string().trim().nullable().optional(),
+  performanceEvidence: RecommendationPerformanceEvidenceSchema.nullable().optional(),
+  businessEvidence: RecommendationBusinessEvidenceSchema.nullable().optional(),
+  experiment: RecommendationExperimentContextSchema.nullable().optional(),
 });
 
 export type SourceRecommendationContext = z.infer<typeof SourceRecommendationContextSchema>;
@@ -52,6 +134,7 @@ export const StudioBriefSchema = z.object({
   durationPreset: z.enum(STUDIO_DURATION_PRESETS).default("45_60s"),
   targetDurationSec: z.number().int().min(15).max(180).default(55),
   format: z.enum(STUDIO_FORMATS).default("talking_head_reel"),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 export type StudioBrief = z.infer<typeof StudioBriefSchema>;
@@ -114,6 +197,7 @@ export const GenerationMetaSchema = z.object({
   lastGeneratedScope: z.enum(["full", "section", "caption"]),
   lastGeneratedSectionKey: z.enum(SCRIPT_SECTION_KEYS).nullable().optional(),
   lastAiSnapshot: StudioAiSnapshotSchema.optional(),
+  usedAccountLearning: z.boolean().optional(),
 });
 
 export type GenerationMeta = z.infer<typeof GenerationMetaSchema>;
@@ -333,6 +417,10 @@ export interface StudioContentItem {
   cta: string | null;
   script: string | null;
   status: string;
+  format: PlannerContentFormat;
+  seriesOrCampaign: string | null;
+  plannedFor: string | null;
+  plannedTimezone: CreatorTimezone | null;
   sourceKind: StudioSourceKind;
   sourceContext: SourceRecommendationContext | null;
   brief: StudioBrief;
@@ -343,6 +431,22 @@ export interface StudioContentItem {
   reviewedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export type CalendarDisplayStateInput = CalendarDisplayStateSubject;
+
+export function isPastPlannedDate(
+  item: { plannedFor: string | Date | null; status: string },
+  now: Date = new Date()
+): boolean {
+  if (!item.plannedFor) return false;
+  if (item.status === "rejected" || item.status === "published") return false;
+  const plannedMs =
+    item.plannedFor instanceof Date
+      ? item.plannedFor.getTime()
+      : new Date(item.plannedFor).getTime();
+  if (!Number.isFinite(plannedMs)) return false;
+  return plannedMs < now.getTime();
 }
 
 export type StudioActionResult =

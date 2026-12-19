@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
-import { SCRIPT_SECTION_KEYS } from "@/lib/studio/constants";
+import { PLANNER_CONTENT_FORMATS, SCRIPT_SECTION_KEYS } from "@/lib/studio/constants";
 import {
   createManualContentDraft,
   generateFullScriptForMasterContent,
@@ -26,33 +26,42 @@ const CreateManualStudioContentSchema = z.object({
   title: z.string().trim().min(1, "Title is required").max(160),
   topic: z.string().trim().max(160).optional().nullable(),
   contentPillar: z.string().trim().max(80).optional().nullable(),
+  seriesOrCampaign: z.string().trim().max(120).optional().nullable(),
+  format: z.enum(PLANNER_CONTENT_FORMATS).optional(),
   coreIdea: z.string().trim().max(1000).optional().nullable(),
+  experimentId: z.string().trim().max(160).optional().nullable(),
+  sourcePostId: z.string().trim().max(160).optional().nullable(),
   brief: StudioBriefPatchSchema.optional(),
   generateNow: z.boolean().optional(),
 });
 
 const GenerateFullScriptSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   briefOverride: StudioBriefPatchSchema.optional(),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateSectionSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   sectionKey: z.enum(SCRIPT_SECTION_KEYS),
   instruction: z.string().trim().max(400).optional(),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateCaptionSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const SaveStudioDraftSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   expectedUpdatedAt: z.string().optional().nullable(),
   patch: z.object({
     title: z.string().trim().min(1, "Title cannot be empty").max(160).optional(),
     topic: z.string().trim().max(160).optional().nullable(),
     contentPillar: z.string().trim().max(80).optional().nullable(),
+    seriesOrCampaign: z.string().trim().max(120).optional().nullable(),
+    format: z.enum(PLANNER_CONTENT_FORMATS).optional(),
     coreIdea: z.string().trim().max(1000).optional().nullable(),
     brief: StudioBriefPatchSchema.optional(),
     sections: z
@@ -78,13 +87,14 @@ const SaveStudioDraftSchema = z.object({
 });
 
 const SetStudioReviewSchema = z.object({
-  masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  masterContentId: z.string().trim().min(1, "Studio script ID is required"),
   decision: z.enum(["approve", "request_changes"]),
 });
 
 function revalidateStudioPaths(masterContentId?: string) {
   try {
     revalidatePath("/studio");
+    revalidatePath("/studio/calendar");
     if (masterContentId) {
       revalidatePath(`/studio/${masterContentId}`);
     }
@@ -125,13 +135,21 @@ export async function createManualStudioContentAction(
       {
         topic: data.topic ?? data.title,
         coreIdea: data.coreIdea ?? null,
+        format: data.format,
+        seriesOrCampaign: data.seriesOrCampaign ?? null,
+        experimentId: data.experimentId ?? null,
+        sourcePostId: data.sourcePostId ?? null,
       }
     );
 
     if (data.generateNow) {
+      const includeAccountLearning = Boolean(data.brief?.includeAccountLearning);
       const generated = await generateFullScriptForMasterContent(
         item.id,
-        scope.scopedAccountIds
+        scope.scopedAccountIds,
+        undefined,
+        undefined,
+        { includeAccountLearning }
       );
       revalidateStudioPaths(item.id);
       if (!generated.ok) {
@@ -182,7 +200,8 @@ export async function generateFullScriptAction(
       parsed.data.masterContentId,
       scope.scopedAccountIds,
       undefined,
-      parsed.data.briefOverride
+      parsed.data.briefOverride,
+      { includeAccountLearning: parsed.data.includeAccountLearning }
     );
     if (!result.ok) {
       return result;
@@ -215,6 +234,7 @@ export async function regenerateSectionAction(
       {
         sectionKey: parsed.data.sectionKey,
         instruction: parsed.data.instruction,
+        includeAccountLearning: parsed.data.includeAccountLearning,
       }
     );
     if (!result.ok) {
@@ -244,7 +264,9 @@ export async function regenerateCaptionAction(
     const scope = await getServerDataScope();
     const result = await regenerateCaptionForMasterContent(
       parsed.data.masterContentId,
-      scope.scopedAccountIds
+      scope.scopedAccountIds,
+      undefined,
+      { includeAccountLearning: parsed.data.includeAccountLearning }
     );
     if (!result.ok) {
       return result;

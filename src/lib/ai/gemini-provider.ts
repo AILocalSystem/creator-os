@@ -3,7 +3,19 @@ import type { AIProvider, AnalyzeCommentInput } from "@/lib/ai/provider";
 import { QuotaExceededError } from "@/lib/ai/provider";
 import { systemPrompt, buildUserMessage } from "@/lib/ai/prompt";
 import { logger } from "@/lib/logger";
-import { PRIMARY_CATEGORIES, LEAD_INTENTS, LEAD_STAGES, SCRIPT_SECTION_KEYS } from "@/lib/enums";
+import {
+  PRIMARY_CATEGORIES,
+  LEAD_INTENTS,
+  LEAD_STAGES,
+  SCRIPT_SECTION_KEYS,
+  STUDIO_LANGUAGES,
+  STUDIO_TONES,
+} from "@/lib/enums";
+import {
+  CTA_TYPES,
+  EDITORIAL_FORMATS,
+  HOOK_PATTERNS,
+} from "@/lib/intelligence/classification-constants";
 
 // Standard JSON Schema (not Gemini's own Schema/Type enum format) — the SDK
 // accepts either via config.responseJsonSchema; this one is written fresh
@@ -60,11 +72,30 @@ const RECOMMENDATION_JSON_SCHEMA = {
     type: "object",
     properties: {
       topic: { type: "string" },
+      mainTopic: nullableString,
+      whyRelevant: nullableString,
+      suggestedVideoStyle: {
+        anyOf: [{ type: "string", enum: [...EDITORIAL_FORMATS] }, { type: "null" }],
+      },
+      citedPerformanceTopic: nullableString,
       evidenceBasis: { type: "string" },
       whyAudienceWantsIt: { type: "string" },
       underlyingProblem: { type: "string" },
       suggestedAngle: { type: "string" },
       suggestedHook: { type: "string" },
+      experiment: {
+        anyOf: [
+          {
+            type: "object",
+            properties: {
+              whatToChangeOrTest: { type: "string" },
+              whatToObserve: { type: "string" },
+            },
+            required: ["whatToChangeOrTest", "whatToObserve"],
+          },
+          { type: "null" },
+        ],
+      },
       sourceDemandKeys: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5 },
     },
     required: ["topic", "evidenceBasis", "whyAudienceWantsIt", "underlyingProblem", "suggestedAngle", "suggestedHook", "sourceDemandKeys"],
@@ -116,6 +147,38 @@ const STUDIO_FULL_PACKAGE_JSON_SCHEMA = {
     publishingAssets: STUDIO_PUBLISHING_ASSETS_JSON_SCHEMA,
   },
   required: ["sections", "publishingAssets"],
+};
+
+const CONTENT_CLASSIFICATION_JSON_SCHEMA = {
+  type: "object",
+  properties: {
+    pillar: nullableString,
+    editorialFormat: {
+      anyOf: [{ type: "string", enum: [...EDITORIAL_FORMATS] }, { type: "null" }],
+    },
+    language: {
+      anyOf: [{ type: "string", enum: [...STUDIO_LANGUAGES] }, { type: "null" }],
+    },
+    tone: { type: "string", enum: [...STUDIO_TONES] },
+    hookText: nullableString,
+    hookPattern: { type: "string", enum: [...HOOK_PATTERNS] },
+    ctaText: nullableString,
+    ctaType: { type: "string", enum: [...CTA_TYPES] },
+    confidence: { type: "number" },
+    evidenceNote: { type: "string" },
+  },
+  required: [
+    "pillar",
+    "editorialFormat",
+    "language",
+    "tone",
+    "hookText",
+    "hookPattern",
+    "ctaText",
+    "ctaType",
+    "confidence",
+    "evidenceNote",
+  ],
 };
 
 // spec §9/§10 of the Gemini switch: distinguish error kinds, and give a 429
@@ -269,10 +332,11 @@ export class GeminiProvider implements AIProvider {
   }
 
   private async runStudioJsonCall(
-    scope: "studio_full" | "studio_section" | "studio_caption",
+    scope: "studio_full" | "studio_section" | "studio_caption" | "classification_suggest",
     responseJsonSchema: Record<string, unknown>,
     systemInstruction: string,
-    userMessage: string
+    userMessage: string,
+    temperature = 0.4
   ): Promise<unknown> {
     let response;
     try {
@@ -284,7 +348,7 @@ export class GeminiProvider implements AIProvider {
             systemInstruction,
             responseMimeType: "application/json",
             responseJsonSchema,
-            temperature: 0.4,
+            temperature,
           },
         })
       );
@@ -330,5 +394,15 @@ export class GeminiProvider implements AIProvider {
 
   async regenerateCaptionPackage(systemInstruction: string, userMessage: string): Promise<unknown> {
     return this.runStudioJsonCall("studio_caption", STUDIO_CAPTION_JSON_SCHEMA, systemInstruction, userMessage);
+  }
+
+  async suggestContentClassification(systemInstruction: string, userMessage: string): Promise<unknown> {
+    return this.runStudioJsonCall(
+      "classification_suggest",
+      CONTENT_CLASSIFICATION_JSON_SCHEMA,
+      systemInstruction,
+      userMessage,
+      0.2
+    );
   }
 }

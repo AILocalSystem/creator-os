@@ -33,6 +33,7 @@ export async function syncInstagramContent(
 async function upsertContent(accountId: string, item: NormalizedContent) {
   const data = {
     contentType: item.contentType,
+    mediaProductType: item.mediaProductType ?? null,
     caption: item.caption,
     url: item.url,
     thumbnailUrl: item.thumbnailUrl,

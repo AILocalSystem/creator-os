@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import {
   EXPIRING_SOON_DAYS,
   evaluateAccountConnectionHealth,
+  evaluateAccountInsightsHealth,
+  hasInsightsPermission,
   sanitizeSyncErrorMessage,
 } from "./sync-status";
 
@@ -159,4 +161,49 @@ test("sanitizeSyncErrorMessage redacts query secrets, API keys, and Bearer token
   assert.match(sanitized, /client_secret=\[REDACTED\]/);
   assert.match(sanitized, /key=\[REDACTED\]/);
   assert.match(sanitized, /Bearer \[REDACTED\]/);
+});
+
+test("hasInsightsPermission validates exact comma-separated instagram_business_manage_insights token", () => {
+  assert.equal(hasInsightsPermission(null), false);
+  assert.equal(hasInsightsPermission(undefined), false);
+  assert.equal(hasInsightsPermission(""), false);
+  assert.equal(hasInsightsPermission("instagram_business_basic,instagram_business_manage_comments"), false);
+  assert.equal(hasInsightsPermission("instagram_manage_insights"), false);
+  assert.equal(hasInsightsPermission("instagram_business_manage_insights_extra"), false);
+  assert.equal(
+    hasInsightsPermission("instagram_business_basic, instagram_business_manage_insights , instagram_business_manage_comments"),
+    true
+  );
+  assert.equal(
+    hasInsightsPermission("INSTAGRAM_BUSINESS_MANAGE_INSIGHTS"),
+    true
+  );
+});
+
+test("evaluateAccountInsightsHealth separates missing insights scope from expired token", () => {
+  const missingScope = evaluateAccountInsightsHealth(
+    {
+      status: "connected",
+      accessTokenRef: "enc:valid",
+      tokenExpiresAt: daysFromNow(30),
+      scopes: "instagram_business_basic,instagram_business_manage_comments",
+    },
+    NOW
+  );
+  assert.equal(missingScope.canSync, true);
+  assert.equal(missingScope.hasInsightsPermission, false);
+  assert.equal(missingScope.canSyncInsights, false);
+  assert.equal(missingScope.insightsIssue, "missing_insights_scope");
+
+  const ready = evaluateAccountInsightsHealth(
+    {
+      status: "connected",
+      accessTokenRef: "enc:valid",
+      tokenExpiresAt: daysFromNow(30),
+      scopes: "instagram_business_basic,instagram_business_manage_comments,instagram_business_manage_insights",
+    },
+    NOW
+  );
+  assert.equal(ready.canSyncInsights, true);
+  assert.equal(ready.insightsIssue, null);
 });

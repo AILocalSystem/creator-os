@@ -1,6 +1,8 @@
 // Strictly client-safe Content Studio v1 constants, labels, and defaults.
 // Never import `@/lib/db` or `@/lib/env` from this module.
 import {
+  CONTENT_PIPELINE_STATUSES,
+  PLANNER_CONTENT_FORMATS,
   SCRIPT_SECTION_KEYS,
   STUDIO_DURATION_PRESETS,
   STUDIO_FORMATS,
@@ -8,6 +10,10 @@ import {
   STUDIO_REVIEW_STATUSES,
   STUDIO_SOURCE_KINDS,
   STUDIO_TONES,
+  TIMEZONE_ALLOWLIST,
+  type ContentPipelineStatus,
+  type CreatorTimezone,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioDurationPreset,
   type StudioFormat,
@@ -18,6 +24,8 @@ import {
 } from "@/lib/enums";
 
 export {
+  CONTENT_PIPELINE_STATUSES,
+  PLANNER_CONTENT_FORMATS,
   SCRIPT_SECTION_KEYS,
   STUDIO_DURATION_PRESETS,
   STUDIO_FORMATS,
@@ -25,6 +33,10 @@ export {
   STUDIO_REVIEW_STATUSES,
   STUDIO_SOURCE_KINDS,
   STUDIO_TONES,
+  TIMEZONE_ALLOWLIST,
+  type ContentPipelineStatus,
+  type CreatorTimezone,
+  type PlannerContentFormat,
   type ScriptSectionKey,
   type StudioDurationPreset,
   type StudioFormat,
@@ -32,6 +44,57 @@ export {
   type StudioReviewStatus,
   type StudioSourceKind,
   type StudioTone,
+};
+
+export const DEFAULT_CREATOR_TIMEZONE: CreatorTimezone = "Asia/Kolkata";
+export const DEFAULT_PLANNED_TIME_IST = "19:00";
+export const ALLOWED_PLANNER_TIMEZONES = TIMEZONE_ALLOWLIST;
+export type AllowedPlannerTimezone = CreatorTimezone;
+
+export const PIPELINE_STATUS_LABELS: Record<ContentPipelineStatus, string> = {
+  idea: "Idea",
+  research: "Research",
+  scripted: "Scripted",
+  recording: "Recording",
+  editing: "Editing",
+  ready: "Ready",
+  scheduled: "Scheduled",
+  published: "Published",
+  rejected: "Rejected",
+};
+
+export const PLANNER_FORMAT_LABELS: Record<PlannerContentFormat, string> = {
+  talking_head_reel: "Talking-Head Reel",
+  carousel: "Carousel",
+  single_post: "Single Post",
+  educational_short: "Educational Short",
+};
+
+export const CALENDAR_DISPLAY_STATES = [
+  "scheduled",
+  "scheduled_overdue",
+  "planned_needs_reapproval",
+  "planned_changes_requested",
+  "planned_in_review",
+  "planned_idea",
+  "ready_unscheduled",
+  "unplanned_draft",
+  "rejected",
+  "published",
+] as const;
+export type CalendarDisplayState = (typeof CALENDAR_DISPLAY_STATES)[number];
+
+export const CALENDAR_DISPLAY_STATE_LABELS: Record<CalendarDisplayState, string> = {
+  scheduled: "Approved · Scheduled",
+  scheduled_overdue: "Past Planned Date",
+  planned_needs_reapproval: "Planned · Needs Re-Approval",
+  planned_changes_requested: "Planned · Changes Requested",
+  planned_in_review: "Planned · In Review",
+  planned_idea: "Planned · Idea",
+  ready_unscheduled: "Approved · Ready to Plan",
+  unplanned_draft: "Unplanned Draft",
+  rejected: "Rejected / Archived",
+  published: "Published",
 };
 
 export const STUDIO_SOURCE_KIND_LABELS: Record<StudioSourceKind, string> = {

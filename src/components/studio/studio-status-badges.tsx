@@ -1,11 +1,23 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { AlertTriangle, CheckCircle2, PencilLine, Sparkles } from "lucide-react";
+import {
+  AlertTriangle,
+  Archive,
+  CalendarCheck2,
+  CalendarClock,
+  CheckCircle2,
+  Clock,
+  PencilLine,
+  Sparkles,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
+  PIPELINE_STATUS_LABELS,
   STUDIO_REVIEW_STATUS_LABELS,
+  type CalendarDisplayState,
+  type ContentPipelineStatus,
   type StudioReviewStatus,
   type StudioSourceKind,
 } from "@/lib/studio/constants";
@@ -93,6 +105,147 @@ export function ScriptPackageOriginBadge({ item }: { item: StudioContentItem }) 
   );
 }
 
+export function PipelineStatusBadge({ status }: { status: string }) {
+  const label =
+    status in PIPELINE_STATUS_LABELS
+      ? PIPELINE_STATUS_LABELS[status as ContentPipelineStatus]
+      : status.replaceAll("_", " ");
+
+  if (status === "scheduled") {
+    return (
+      <Badge
+        variant="outline"
+        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
+      >
+        <CalendarCheck2 />
+        {label}
+      </Badge>
+    );
+  }
+  if (status === "ready") {
+    return <Badge variant="secondary">{label}</Badge>;
+  }
+  if (status === "rejected") {
+    return (
+      <Badge variant="outline" className="bg-muted/50 text-muted-foreground">
+        <Archive />
+        Archived
+      </Badge>
+    );
+  }
+  if (status === "published") {
+    return <Badge variant="default">{label}</Badge>;
+  }
+  return (
+    <Badge variant="outline" className="capitalize">
+      {label}
+    </Badge>
+  );
+}
+
+export function CalendarDisplayStateBadge({
+  displayState,
+  className,
+}: {
+  displayState: CalendarDisplayState;
+  className?: string;
+}) {
+  switch (displayState) {
+    case "scheduled":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ${className ?? ""}`}
+        >
+          <CalendarCheck2 />
+          Approved · Scheduled
+        </Badge>
+      );
+    case "scheduled_overdue":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 ${className ?? ""}`}
+        >
+          <AlertTriangle />
+          Past Planned Date · Manual Publish
+        </Badge>
+      );
+    case "planned_needs_reapproval":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 ${className ?? ""}`}
+        >
+          <AlertTriangle />
+          Planned · Needs Re-Approval
+        </Badge>
+      );
+    case "planned_changes_requested":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 ${className ?? ""}`}
+        >
+          <AlertTriangle />
+          Planned · Changes Requested
+        </Badge>
+      );
+    case "planned_in_review":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-dashed border-neutral-400 bg-muted/60 text-foreground dark:border-neutral-600 ${className ?? ""}`}
+        >
+          <Clock />
+          Planned · In Review
+        </Badge>
+      );
+    case "planned_idea":
+      return (
+        <Badge
+          variant="outline"
+          className={`border-dashed border-neutral-300 bg-background text-muted-foreground dark:border-neutral-700 ${className ?? ""}`}
+        >
+          <CalendarClock />
+          Planned · Idea
+        </Badge>
+      );
+    case "ready_unscheduled":
+      return (
+        <Badge
+          variant="secondary"
+          className={className}
+        >
+          <CheckCircle2 />
+          Approved · Ready
+        </Badge>
+      );
+    case "unplanned_draft":
+      return (
+        <Badge variant="outline" className={className}>
+          Draft
+        </Badge>
+      );
+    case "rejected":
+      return (
+        <Badge
+          variant="outline"
+          className={`bg-muted/50 text-muted-foreground ${className ?? ""}`}
+        >
+          <Archive />
+          Archived
+        </Badge>
+      );
+    case "published":
+      return (
+        <Badge variant="default" className={className}>
+          Published
+        </Badge>
+      );
+  }
+}
+
 export function StudioErrorBanner({
   error,
   code,
@@ -121,11 +274,11 @@ export function StudioErrorBanner({
             <AlertTriangle className="size-4 shrink-0" />
             <span>
               {isQuota
-                ? "Gemini quota or rate limit reached"
+                ? "AI usage limit reached"
                 : code === "conflict"
                 ? "Draft updated elsewhere"
                 : code === "invalid_output"
-                ? "AI output failed validation"
+                ? "Could not format AI draft cleanly"
                 : "Could not complete Studio action"}
             </span>
           </div>

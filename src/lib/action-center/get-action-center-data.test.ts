@@ -406,3 +406,92 @@ test("scopes Attention operational failures to SyncRun (ignoring historical Syst
     await otherFixture.cleanup();
   }
 });
+
+test("supports leadFilter active/contacted/all and returns business enquiry counts", async () => {
+  const fixture = await createFixture();
+  const activeInteraction = await fixture.createInteraction("Need an AI agent for our team");
+  const contactedInteraction = await fixture.createInteraction("Sent DM, interested in consulting");
+  const dismissedInteraction = await fixture.createInteraction("Not actually a lead");
+
+  const activeLead = await db.lead.create({
+    data: {
+      interactionId: activeInteraction.id,
+      contentId: fixture.content.id,
+      platform: "instagram",
+      intent: "SERVICE",
+      stage: "high_intent",
+      status: "new",
+      score: 90,
+      scoreFactors: JSON.stringify(["Requested service"]),
+    },
+  });
+  const contactedLead = await db.lead.create({
+    data: {
+      interactionId: contactedInteraction.id,
+      contentId: fixture.content.id,
+      platform: "instagram",
+      intent: "CONSULTING",
+      stage: "interest",
+      status: "contacted",
+      score: 80,
+      scoreFactors: JSON.stringify(["Interested in consulting"]),
+    },
+  });
+  const dismissedLead = await db.lead.create({
+    data: {
+      interactionId: dismissedInteraction.id,
+      contentId: fixture.content.id,
+      platform: "instagram",
+      intent: "OTHER",
+      stage: "discovery",
+      status: "not_relevant",
+      score: 30,
+      scoreFactors: JSON.stringify(["Low intent"]),
+    },
+  });
+
+  try {
+    const defaultData = await getActionCenterData({ accountIds: [fixture.account.id] });
+    assert.deepEqual(
+      defaultData.business.map((b) => b.id),
+      [activeLead.id],
+      "default leadFilter should return only active enquiries needing reply"
+    );
+    assert.equal(defaultData.activeBusinessCount, 1);
+    assert.equal(defaultData.contactedCount, 1);
+    assert.equal(defaultData.allBusinessCount, 3);
+
+    const contactedData = await getActionCenterData({
+      accountIds: [fixture.account.id],
+      leadFilter: "contacted",
+    });
+    assert.deepEqual(
+      contactedData.business.map((b) => b.id),
+      [contactedLead.id]
+    );
+    assert.equal(contactedData.contactedCount, 1);
+    assert.equal(contactedData.allBusinessCount, 3);
+
+    const allData = await getActionCenterData({
+      accountIds: [fixture.account.id],
+      leadFilter: "all",
+    });
+    assert.deepEqual(
+      allData.business.map((b) => b.id),
+      [activeLead.id, contactedLead.id, dismissedLead.id]
+    );
+    assert.equal(allData.activeBusinessCount, 1);
+    assert.equal(allData.contactedCount, 1);
+    assert.equal(allData.allBusinessCount, 3);
+  } finally {
+    await db.lead.deleteMany({
+      where: { id: { in: [activeLead.id, contactedLead.id, dismissedLead.id] } },
+    });
+    await db.interaction.deleteMany({
+      where: {
+        id: { in: [activeInteraction.id, contactedInteraction.id, dismissedInteraction.id] },
+      },
+    });
+    await fixture.cleanup();
+  }
+});

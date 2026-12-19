@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Plus, Sparkles } from "lucide-react";
+import { CalendarDays, Plus, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { StudioLandingClient } from "@/components/studio/studio-landing-client";
@@ -30,6 +30,12 @@ export default async function StudioPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <Link href="/studio/calendar">
+            <Button size="sm" variant="outline">
+              <CalendarDays />
+              Content Calendar
+            </Button>
+          </Link>
           <Link href="/opportunities">
             <Button size="sm" variant="outline">
               <Sparkles />

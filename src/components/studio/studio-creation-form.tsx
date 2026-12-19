@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Loader2, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Info, Loader2, Save, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,22 +18,29 @@ import {
   saveStudioDraftAction,
 } from "@/app/studio/actions";
 import {
+  PLANNER_CONTENT_FORMATS,
+  PLANNER_FORMAT_LABELS,
   STUDIO_DURATION_PRESETS,
   STUDIO_DURATION_PRESET_CONFIG,
   STUDIO_DURATION_PRESET_LABELS,
-  STUDIO_FORMATS,
-  STUDIO_FORMAT_LABELS,
   STUDIO_LANGUAGES,
   STUDIO_LANGUAGE_LABELS,
   STUDIO_TONES,
   STUDIO_TONE_LABELS,
   createDefaultStudioBrief,
+  type PlannerContentFormat,
   type StudioDurationPreset,
   type StudioFormat,
   type StudioLanguage,
   type StudioTone,
 } from "@/lib/studio/constants";
-import type { StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
+import type { StudioAccountLearningContext } from "@/lib/studio/account-learning-context";
+import type {
+  SourceRecommendationContext,
+  StudioBrief,
+  StudioContentItem,
+  StudioErrorCode,
+} from "@/lib/studio/schema";
 
 export interface ScopedInstagramAccountOption {
   id: string;
@@ -44,35 +51,83 @@ export interface ScopedInstagramAccountOption {
 export function StudioCreationForm({
   scopedAccounts,
   existingDraft,
+  initialPrefill,
+  learningByAccount,
   missingRequestedDraft,
 }: {
   scopedAccounts: ScopedInstagramAccountOption[];
   existingDraft: StudioContentItem | null;
+  initialPrefill?: {
+    topic?: string;
+    pillar?: string;
+    objective?: string;
+    accountId?: string;
+    experimentId?: string;
+    sourcePostId?: string;
+    experimentSourceContext?: SourceRecommendationContext | null;
+  };
+  learningByAccount?: Record<string, StudioAccountLearningContext>;
   missingRequestedDraft?: boolean;
 }) {
   const router = useRouter();
   const defaults = createDefaultStudioBrief(existingDraft?.brief);
 
+  const prefilledAccountId =
+    initialPrefill?.accountId &&
+    scopedAccounts.some((a) => a.id === initialPrefill.accountId)
+      ? initialPrefill.accountId
+      : undefined;
+
+  const hasPrefillValues = Boolean(
+    !existingDraft &&
+      (initialPrefill?.topic?.trim() ||
+        initialPrefill?.pillar?.trim() ||
+        initialPrefill?.objective?.trim() ||
+        prefilledAccountId)
+  );
+
   const [accountId, setAccountId] = useState<string>(
-    existingDraft?.accountId ?? scopedAccounts[0]?.id ?? ""
+    existingDraft?.accountId ??
+      prefilledAccountId ??
+      scopedAccounts[0]?.id ??
+      ""
   );
   const [topic, setTopic] = useState<string>(
-    existingDraft?.topic ?? existingDraft?.title ?? ""
+    existingDraft?.topic ??
+      existingDraft?.title ??
+      initialPrefill?.topic?.trim().slice(0, 160) ??
+      ""
   );
   const [title, setTitle] = useState<string>(
     existingDraft ? existingDraft.title : ""
   );
   const [contentPillar, setContentPillar] = useState<string>(
-    existingDraft?.contentPillar ?? ""
+    existingDraft?.contentPillar ??
+      initialPrefill?.pillar?.trim().slice(0, 80) ??
+      ""
+  );
+  const [seriesOrCampaign, setSeriesOrCampaign] = useState<string>(
+    existingDraft?.seriesOrCampaign ?? ""
   );
   const [audience, setAudience] = useState<string>(defaults.audience);
-  const [objective, setObjective] = useState<string>(defaults.objective);
+  const [objective, setObjective] = useState<string>(
+    existingDraft
+      ? defaults.objective
+      : initialPrefill?.objective?.trim().slice(0, 300) || defaults.objective
+  );
   const [language, setLanguage] = useState<StudioLanguage>(defaults.language);
   const [tone, setTone] = useState<StudioTone>(defaults.tone);
   const [durationPreset, setDurationPreset] = useState<StudioDurationPreset>(
     defaults.durationPreset
   );
-  const [format, setFormat] = useState<StudioFormat>(defaults.format);
+  const [format] = useState<StudioFormat>(defaults.format);
+  const [plannerFormat, setPlannerFormat] = useState<PlannerContentFormat>(
+    existingDraft?.format ?? "talking_head_reel"
+  );
+  const [includeAccountLearning, setIncludeAccountLearning] = useState<boolean>(
+    existingDraft?.brief.includeAccountLearning ?? false
+  );
+  const [showLearningPreview, setShowLearningPreview] = useState<boolean>(false);
 
   const [submittingMode, setSubmittingMode] = useState<"generate" | "save_only" | null>(null);
   const [errorState, setErrorState] = useState<{
@@ -97,6 +152,7 @@ export function StudioCreationForm({
       durationPreset,
       targetDurationSec: STUDIO_DURATION_PRESET_CONFIG[durationPreset].targetSec,
       format,
+      includeAccountLearning,
     };
   }
 
@@ -131,6 +187,7 @@ export function StudioCreationForm({
     const trimmedTopic = topic.trim();
     const resolvedTitle = title.trim() || trimmedTopic;
     const trimmedPillar = contentPillar.trim() || null;
+    const trimmedSeries = seriesOrCampaign.trim() || null;
 
     try {
       if (createdDraftId) {
@@ -142,6 +199,8 @@ export function StudioCreationForm({
             title: resolvedTitle,
             topic: trimmedTopic,
             contentPillar: trimmedPillar,
+            seriesOrCampaign: trimmedSeries,
+            format: plannerFormat,
             brief,
           },
         });
@@ -171,7 +230,11 @@ export function StudioCreationForm({
         title: resolvedTitle,
         topic: trimmedTopic,
         contentPillar: trimmedPillar,
+        seriesOrCampaign: trimmedSeries,
+        format: plannerFormat,
         coreIdea: objective.trim() || null,
+        experimentId: initialPrefill?.experimentId,
+        sourcePostId: initialPrefill?.sourcePostId,
         brief,
         generateNow: true,
       });
@@ -209,6 +272,7 @@ export function StudioCreationForm({
     const trimmedTopic = topic.trim();
     const resolvedTitle = title.trim() || trimmedTopic;
     const trimmedPillar = contentPillar.trim() || null;
+    const trimmedSeries = seriesOrCampaign.trim() || null;
 
     try {
       if (createdDraftId) {
@@ -219,6 +283,8 @@ export function StudioCreationForm({
             title: resolvedTitle,
             topic: trimmedTopic,
             contentPillar: trimmedPillar,
+            seriesOrCampaign: trimmedSeries,
+            format: plannerFormat,
             brief,
           },
         });
@@ -236,7 +302,11 @@ export function StudioCreationForm({
         title: resolvedTitle,
         topic: trimmedTopic,
         contentPillar: trimmedPillar,
+        seriesOrCampaign: trimmedSeries,
+        format: plannerFormat,
         coreIdea: objective.trim() || null,
+        experimentId: initialPrefill?.experimentId,
+        sourcePostId: initialPrefill?.sourcePostId,
         brief,
         generateNow: false,
       });
@@ -282,6 +352,9 @@ export function StudioCreationForm({
   }
 
   const activeAccount = scopedAccounts.find((a) => a.id === accountId) ?? scopedAccounts[0];
+  const activeLearning = activeAccount
+    ? (learningByAccount?.[activeAccount.id] ?? null)
+    : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -354,11 +427,24 @@ export function StudioCreationForm({
               <CardDescription>
                 {existingDraft
                   ? "Adjust language, tone, target duration, or objective before generating the 6-section script and publishing assets."
-                  : "Define your topic, intended audience, and voice defaults. Generating runs one structured Gemini call."}
+                  : "Define your topic, intended audience, and voice defaults. Generates a 6-beat Reel script, captions, CTAs, and hashtags in one step."}
               </CardDescription>
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
+              {hasPrefillValues && (
+                <div
+                  role="note"
+                  className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                >
+                  <Info className="size-4 shrink-0 mt-0.5 text-foreground/70" />
+                  <span>
+                    Idea &amp; creative brief pre-filled from your post
+                    learnings — review before generating or saving a draft.
+                  </span>
+                </div>
+              )}
+
               {!existingDraft && scopedAccounts.length > 1 && (
                 <div className="flex flex-col gap-1.5">
                   <label className="text-xs font-medium text-muted-foreground">
@@ -421,17 +507,31 @@ export function StudioCreationForm({
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="studio-pillar" className="text-xs font-medium text-muted-foreground">
-                    Content Pillar (optional)
+                    Main Topic (optional)
                   </label>
                   <Input
                     id="studio-pillar"
                     value={contentPillar}
                     onChange={(e) => setContentPillar(e.target.value)}
-                    placeholder="e.g., AI Agents, n8n Workflows"
+                    placeholder="e.g., WhatsApp AI Agents"
                     maxLength={80}
                     disabled={isBusy}
                   />
                 </div>
+              </div>
+
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="studio-series" className="text-xs font-medium text-muted-foreground">
+                  Series / Campaign (optional)
+                </label>
+                <Input
+                  id="studio-series"
+                  value={seriesOrCampaign}
+                  onChange={(e) => setSeriesOrCampaign(e.target.value)}
+                  placeholder="e.g., Weekly Automation Breakdown"
+                  maxLength={120}
+                  disabled={isBusy}
+                />
               </div>
 
               <div className="flex flex-col gap-1.5">
@@ -564,10 +664,10 @@ export function StudioCreationForm({
                     Format
                   </label>
                   <Select
-                    value={format}
+                    value={plannerFormat}
                     onValueChange={(v) => {
-                      if (v && v in STUDIO_FORMAT_LABELS) {
-                        setFormat(v as StudioFormat);
+                      if (v && v in PLANNER_FORMAT_LABELS) {
+                        setPlannerFormat(v as PlannerContentFormat);
                       }
                     }}
                     disabled={isBusy}
@@ -575,21 +675,182 @@ export function StudioCreationForm({
                     <SelectTrigger className="w-full">
                       <SelectValue>
                         {(v: string | null) =>
-                          v && v in STUDIO_FORMAT_LABELS
-                            ? STUDIO_FORMAT_LABELS[v as StudioFormat]
+                          v && v in PLANNER_FORMAT_LABELS
+                            ? PLANNER_FORMAT_LABELS[v as PlannerContentFormat]
                             : "Select format"
                         }
                       </SelectValue>
                     </SelectTrigger>
                     <SelectContent>
-                      {STUDIO_FORMATS.map((fmt) => (
+                      {PLANNER_CONTENT_FORMATS.map((fmt) => (
                         <SelectItem key={fmt} value={fmt}>
-                          {STUDIO_FORMAT_LABELS[fmt]}
+                          {PLANNER_FORMAT_LABELS[fmt]}
                         </SelectItem>
                       ))}
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+
+              <div className="rounded-lg border bg-muted/25 p-3.5 flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <label
+                    htmlFor="studio-include-learning"
+                    className="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1"
+                  >
+                    <input
+                      id="studio-include-learning"
+                      type="checkbox"
+                      checked={includeAccountLearning}
+                      onChange={(e) => setIncludeAccountLearning(e.target.checked)}
+                      disabled={isBusy}
+                      className="mt-0.5 size-4 shrink-0 rounded border-input accent-foreground"
+                    />
+                    <span className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-xs font-medium text-foreground">
+                        Include what&apos;s worked on this account
+                      </span>
+                      <span className="text-[11px] text-muted-foreground leading-relaxed">
+                        You decide — when enabled, AI uses only your verified topics, opening styles, viewer actions, and matching audience questions.
+                      </span>
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <Badge variant="outline" className="text-[10px] font-mono">
+                      {activeLearning
+                        ? `${activeLearning.verifiedPostCount} verified post${activeLearning.verifiedPostCount === 1 ? "" : "s"}`
+                        : "0 verified posts"}
+                    </Badge>
+                    {activeLearning && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        aria-expanded={showLearningPreview}
+                        onClick={() => setShowLearningPreview((prev) => !prev)}
+                      >
+                        {showLearningPreview ? (
+                          <>
+                            <ChevronUp className="size-3.5" />
+                            Hide preview
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="size-3.5" />
+                            Preview
+                          </>
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {activeLearning && !activeLearning.hasEnoughHistory && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Early account history ({activeLearning.verifiedPostCount} verified{" "}
+                    {activeLearning.verifiedPostCount === 1 ? "post" : "posts"}). You can still enable this to include any verified patterns or recurring audience questions once available.
+                  </p>
+                )}
+
+                {activeLearning && showLearningPreview && (
+                  <div className="border-t pt-2.5 flex flex-col gap-2.5 text-[11px]">
+                    {activeLearning.summaryLines.length > 0 && (
+                      <ul className="flex flex-col gap-1 text-foreground/90 list-disc pl-4">
+                        {activeLearning.summaryLines.map((line) => (
+                          <li key={line} className="leading-relaxed">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {activeLearning.topVerifiedTopics.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Verified Topics
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topVerifiedTopics.map((topicItem) => (
+                            <Badge
+                              key={topicItem.label}
+                              variant="secondary"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {topicItem.label} · {topicItem.reelCount} posts
+                              {topicItem.totalEnquiries > 0
+                                ? ` · ${topicItem.totalEnquiries} ${topicItem.totalEnquiries === 1 ? "enquiry" : "enquiries"}`
+                                : ""}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.topOpeningStyles.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Opening Styles
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topOpeningStyles.map((styleItem) => (
+                            <Badge
+                              key={styleItem.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {styleItem.label} · {styleItem.reelCount} posts
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.topViewerActions.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Viewer Actions
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topViewerActions.map((actionItem) => (
+                            <Badge
+                              key={actionItem.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {actionItem.label} · {actionItem.reelCount} posts
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.relevantDemands.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          {activeLearning.relevantDemands.some((d) => d.isTopicMatch)
+                            ? "Matching Audience Questions"
+                            : "Recurring Audience Questions"}
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.relevantDemands.map((demand) => (
+                            <Badge
+                              key={demand.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {demand.label} ({demand.supportingCommentCount} comments)
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-muted-foreground leading-relaxed">
+                      {activeLearning.limitationsNote}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -633,7 +894,11 @@ export function StudioCreationForm({
         <div className="lg:col-span-5">
           <PinnedEvidencePanel
             sourceKind={existingDraft?.sourceKind ?? "manual"}
-            sourceContext={existingDraft?.sourceContext ?? null}
+            sourceContext={
+              existingDraft?.sourceContext ??
+              initialPrefill?.experimentSourceContext ??
+              null
+            }
             compact
           />
         </div>

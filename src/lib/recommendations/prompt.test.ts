@@ -59,3 +59,10 @@ test("prompt instructs against padding to reach 3 recommendations", () => {
   const prompt = recommendationSystemPrompt();
   assert.ok(prompt.toLowerCase().includes("do not invent weak"));
 });
+
+test("prompt forbids treating performance correlation as causation or inventing unpublished stats", () => {
+  const prompt = recommendationSystemPrompt();
+  assert.ok(prompt.includes("[PAST_PUBLISHED_PERFORMANCE]"));
+  assert.ok(prompt.toLowerCase().includes("correlation as causation"));
+  assert.ok(prompt.toLowerCase().includes("never invent unpublished performance stats"));
+});

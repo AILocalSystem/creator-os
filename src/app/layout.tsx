@@ -24,9 +24,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex">
+      <body className="min-h-full flex flex-col md:flex-row overflow-x-hidden">
         <Nav />
-        <main className="flex-1 min-w-0 p-6 overflow-x-auto">{children}</main>
+        <main className="flex-1 min-w-0 p-4 md:p-6 overflow-x-hidden">{children}</main>
       </body>
     </html>
   );

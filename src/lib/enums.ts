@@ -204,6 +204,17 @@ export type StudioDurationPreset = (typeof STUDIO_DURATION_PRESETS)[number];
 export const STUDIO_FORMATS = ["talking_head_reel"] as const;
 export type StudioFormat = (typeof STUDIO_FORMATS)[number];
 
+export const PLANNER_CONTENT_FORMATS = [
+  "talking_head_reel",
+  "carousel",
+  "single_post",
+  "educational_short",
+] as const;
+export type PlannerContentFormat = (typeof PLANNER_CONTENT_FORMATS)[number];
+
+export const TIMEZONE_ALLOWLIST = ["Asia/Kolkata"] as const;
+export type CreatorTimezone = (typeof TIMEZONE_ALLOWLIST)[number];
+
 export const SCRIPT_SECTION_KEYS = [
   "hook",
   "problem",

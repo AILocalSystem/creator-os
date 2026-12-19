@@ -54,8 +54,38 @@ import {
   type ContentPipelineStatus,
   type PlannerContentFormat,
 } from "@/lib/studio/constants";
+import {
+  evaluateRecommendationOutcome,
+  type OutcomeMetricVerdict,
+} from "@/lib/intelligence/recommendation-outcome";
 import type { ContentPerformanceDetail } from "@/lib/analytics/queries";
 import type { InsightsSyncOutcome } from "@/lib/analytics/sync-insights";
+
+function getOutcomeVerdictLabel(verdict: OutcomeMetricVerdict): string {
+  switch (verdict) {
+    case "improved":
+      return "Improved";
+    case "declined":
+      return "Declined";
+    case "similar":
+      return "Similar";
+    case "inconclusive":
+      return "Inconclusive";
+  }
+}
+
+function getOutcomeVerdictBadgeClass(verdict: OutcomeMetricVerdict): string {
+  switch (verdict) {
+    case "improved":
+      return "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200";
+    case "declined":
+      return "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+    case "similar":
+      return "border-border bg-muted/50 text-foreground";
+    case "inconclusive":
+      return "border-dashed border-border text-muted-foreground";
+  }
+}
 
 function renderFormatIcon(mediaProductType: string | null, contentType: string) {
   const key = (mediaProductType ?? contentType).toUpperCase();
@@ -87,6 +117,24 @@ export function PostPerformanceDetail({
 
   const { post, latestMetrics, snapshotTimeline, linkedMasterContent, topComments, attributedLeads } =
     detail;
+
+  const outcome = linkedMasterContent
+    ? evaluateRecommendationOutcome({
+        contentId: post.id,
+        actual: {
+          views: latestMetrics.views,
+          reach: latestMetrics.reach,
+          engagementRateByReach: latestMetrics.engagementRateByReach,
+          saveRateByReach: latestMetrics.saveRateByReach,
+          attributedLeadCount: attributedLeads.length,
+          snapshotStatus: latestMetrics.snapshotStatus,
+        },
+        currentPeerBaseline: {
+          medianViews: latestMetrics.baselineMedianViews,
+        },
+        sourceContext: linkedMasterContent.sourceContext,
+      })
+    : null;
 
   const isReel =
     post.contentType === "reel" || post.mediaProductType === "REELS";
@@ -489,7 +537,9 @@ export function PostPerformanceDetail({
                         : linkedMasterContent.status}
                     </Badge>
                     {linkedMasterContent.contentPillar && (
-                      <Badge variant="outline">{linkedMasterContent.contentPillar}</Badge>
+                      <Badge variant="outline">
+                        Main Topic: {linkedMasterContent.contentPillar}
+                      </Badge>
                     )}
                     <Badge variant="outline">
                       {linkedMasterContent.sourceKind === "recommendation"
@@ -578,6 +628,113 @@ export function PostPerformanceDetail({
                       ))}
                     </div>
                   )}
+                </div>
+              )}
+
+              {/* Idea & Experiment Outcome */}
+              {outcome && (
+                <div className="rounded-lg border bg-background p-3.5 flex flex-col gap-3">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="flex flex-col gap-0.5 min-w-0">
+                      <h3 className="text-sm font-semibold text-foreground">
+                        Idea &amp; Experiment Outcome
+                      </h3>
+                      <p className="text-xs text-muted-foreground leading-relaxed">
+                        {outcome.headline}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1 shrink-0">
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${getOutcomeVerdictBadgeClass("improved")}`}
+                      >
+                        {outcome.improvedCount} Improved
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${getOutcomeVerdictBadgeClass("declined")}`}
+                      >
+                        {outcome.declinedCount} Declined
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${getOutcomeVerdictBadgeClass("similar")}`}
+                      >
+                        {outcome.similarCount} Similar
+                      </Badge>
+                      <Badge
+                        variant="outline"
+                        className={`text-[10px] ${getOutcomeVerdictBadgeClass("inconclusive")}`}
+                      >
+                        {outcome.inconclusiveCount} Inconclusive
+                      </Badge>
+                    </div>
+                  </div>
+
+                  {outcome.experimentReview && (
+                    <div className="rounded-md border border-amber-300/70 bg-amber-50/50 p-3 text-xs flex flex-col gap-1.5 dark:border-amber-800 dark:bg-amber-950/25">
+                      <div className="font-medium text-foreground">
+                        Original Experiment Hypothesis
+                      </div>
+                      <p className="text-foreground leading-relaxed">
+                        <span className="font-medium text-muted-foreground">Test / Change:</span>{" "}
+                        {outcome.experimentReview.whatToChangeOrTest}
+                      </p>
+                      <p className="text-foreground leading-relaxed">
+                        <span className="font-medium text-muted-foreground">What to observe:</span>{" "}
+                        {outcome.experimentReview.whatToObserve}
+                      </p>
+                      <p className="text-[11px] text-muted-foreground leading-relaxed">
+                        {outcome.experimentReview.disclaimer}
+                      </p>
+                    </div>
+                  )}
+
+                  <div className="flex flex-col divide-y rounded-md border overflow-hidden">
+                    {outcome.metrics.map((metric) => {
+                      const displayLabel =
+                        metric.key === "enquiries" ? "Enquiries Linked" : metric.label;
+                      return (
+                        <div
+                          key={metric.key}
+                          className="grid grid-cols-1 sm:grid-cols-12 gap-2 px-3 py-2.5 text-xs items-center"
+                        >
+                          <div className="sm:col-span-3 font-medium text-foreground">
+                            {displayLabel}
+                          </div>
+                          <div className="sm:col-span-5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                            <span className="font-mono font-semibold tabular-nums text-foreground">
+                              {metric.actualDisplay}
+                            </span>
+                            <span className="text-muted-foreground">vs</span>
+                            <span className="font-mono tabular-nums text-muted-foreground">
+                              {metric.baselineDisplay}
+                            </span>
+                            <span className="text-[11px] text-muted-foreground">
+                              ({metric.baselineSourceLabel})
+                            </span>
+                          </div>
+                          <div className="sm:col-span-4 flex flex-wrap sm:justify-end items-center gap-1.5">
+                            {metric.deltaDisplay && (
+                              <span className="font-mono text-[11px] text-muted-foreground tabular-nums">
+                                {metric.deltaDisplay}
+                              </span>
+                            )}
+                            <Badge
+                              variant="outline"
+                              className={`text-[10px] ${getOutcomeVerdictBadgeClass(metric.verdict)}`}
+                            >
+                              {getOutcomeVerdictLabel(metric.verdict)}
+                            </Badge>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+
+                  <p className="text-[11px] text-muted-foreground leading-relaxed">
+                    {outcome.causationNote}
+                  </p>
                 </div>
               )}
 
@@ -679,15 +836,15 @@ export function PostPerformanceDetail({
 
         <Card>
           <CardHeader>
-            <CardTitle>Attributed Leads ({attributedLeads.length})</CardTitle>
+            <CardTitle>Attributed Enquiries ({attributedLeads.length})</CardTitle>
             <CardDescription>
-              Comment-originated leads &amp; inquiries — not verified revenue attribution.
+              Comment-originated enquiries — not verified revenue attribution.
             </CardDescription>
           </CardHeader>
           <CardContent>
             {attributedLeads.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No comment-originated leads attributed to this post yet.
+                No comment-originated enquiries attributed to this post yet.
               </p>
             ) : (
               <div className="flex flex-col gap-2.5">

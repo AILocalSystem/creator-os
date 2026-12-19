@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import {
   AlertTriangle,
   BarChart3,
+  CalendarDays,
   ChevronDown,
   ChevronUp,
   ExternalLink,
@@ -61,7 +62,12 @@ import {
   type StudioTone,
 } from "@/lib/studio/constants";
 import { formatZonedDateTime } from "@/lib/calendar/timezone";
+import {
+  evaluateRecommendationOutcome,
+  type OutcomeMetricVerdict,
+} from "@/lib/intelligence/recommendation-outcome";
 import type { LinkedMasterPostSummary } from "@/lib/analytics/queries";
+import type { StudioAccountLearningContext } from "@/lib/studio/account-learning-context";
 import type { PublishingAssets, StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
 
 interface DraftSectionForm {
@@ -81,8 +87,22 @@ interface DraftFormState {
   tone: StudioTone;
   durationPreset: StudioDurationPreset;
   format: StudioFormat;
+  includeAccountLearning: boolean;
   sections: Record<ScriptSectionKey, DraftSectionForm>;
   assets: DraftPublishingAssetsState | null;
+}
+
+function getOutcomeBadgeClass(verdict: OutcomeMetricVerdict): string {
+  switch (verdict) {
+    case "improved":
+      return "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200";
+    case "declined":
+      return "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+    case "similar":
+      return "border-border bg-muted/50 text-foreground";
+    case "inconclusive":
+      return "border-dashed border-border text-muted-foreground";
+  }
 }
 
 function toDraftAssets(assets: PublishingAssets | null): DraftPublishingAssetsState | null {
@@ -119,6 +139,7 @@ function buildFormStateFromItem(item: StudioContentItem): DraftFormState {
     tone: item.brief.tone,
     durationPreset: item.brief.durationPreset,
     format: item.brief.format,
+    includeAccountLearning: item.brief.includeAccountLearning ?? false,
     sections,
     assets: toDraftAssets(item.publishingAssets),
   };
@@ -128,10 +149,12 @@ export function StudioEditorWorkspace({
   initialItem,
   accountUsername,
   linkedPosts = [],
+  accountLearning = null,
 }: {
   initialItem: StudioContentItem;
   accountUsername: string | null;
   linkedPosts?: LinkedMasterPostSummary[];
+  accountLearning?: StudioAccountLearningContext | null;
 }) {
   const router = useRouter();
   const [savedItem, setSavedItem] = useState<StudioContentItem>(initialItem);
@@ -140,6 +163,7 @@ export function StudioEditorWorkspace({
     initialItem.publishingAssets ? "assets" : "evidence"
   );
   const [showBriefSettings, setShowBriefSettings] = useState(!initialItem.scriptPackage);
+  const [showLearningPreview, setShowLearningPreview] = useState(false);
   const [busyAction, setBusyAction] = useState<string | null>(null);
   const [confirmFullRegen, setConfirmFullRegen] = useState(false);
   const [errorState, setErrorState] = useState<{
@@ -160,7 +184,8 @@ export function StudioEditorWorkspace({
       draft.language !== savedItem.brief.language ||
       draft.tone !== savedItem.brief.tone ||
       draft.durationPreset !== savedItem.brief.durationPreset ||
-      draft.format !== savedItem.brief.format
+      draft.format !== savedItem.brief.format ||
+      draft.includeAccountLearning !== Boolean(savedItem.brief.includeAccountLearning)
     );
   }, [draft, savedItem]);
 
@@ -212,6 +237,7 @@ export function StudioEditorWorkspace({
       durationPreset: draft.durationPreset,
       targetDurationSec: STUDIO_DURATION_PRESET_CONFIG[draft.durationPreset].targetSec,
       format: draft.format,
+      includeAccountLearning: draft.includeAccountLearning,
     };
   }
 
@@ -353,6 +379,7 @@ export function StudioEditorWorkspace({
       const res = await generateFullScriptAction({
         masterContentId: latestItem.id,
         briefOverride: buildBriefFromDraft(),
+        includeAccountLearning: draft.includeAccountLearning,
       });
 
       if (!res.ok) {
@@ -403,6 +430,7 @@ export function StudioEditorWorkspace({
         masterContentId: latestItem.id,
         sectionKey,
         instruction,
+        includeAccountLearning: draft.includeAccountLearning,
       });
 
       if (!res.ok) {
@@ -433,6 +461,7 @@ export function StudioEditorWorkspace({
 
       const res = await regenerateCaptionAction({
         masterContentId: latestItem.id,
+        includeAccountLearning: draft.includeAccountLearning,
       });
 
       if (!res.ok) {
@@ -532,6 +561,175 @@ export function StudioEditorWorkspace({
     }
   }
 
+  const renderAccountLearningControl = (inputId: string) => (
+    <div className="rounded-lg border bg-muted/25 p-3 flex flex-col gap-2.5">
+      <div className="flex flex-wrap items-start justify-between gap-2">
+        <label
+          htmlFor={inputId}
+          className="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1"
+        >
+          <input
+            id={inputId}
+            type="checkbox"
+            checked={draft.includeAccountLearning}
+            onChange={(e) =>
+              setDraft((prev) => ({
+                ...prev,
+                includeAccountLearning: e.target.checked,
+              }))
+            }
+            disabled={isBusy || isReadOnlyLocked}
+            className="mt-0.5 size-4 shrink-0 rounded border-input accent-foreground"
+          />
+          <span className="flex flex-col gap-0.5 min-w-0">
+            <span className="text-xs font-medium text-foreground">
+              Include what&apos;s worked on this account
+            </span>
+            <span className="text-[11px] text-muted-foreground leading-relaxed">
+              You decide — when enabled, AI uses only your verified topics, opening styles, viewer actions, and matching audience questions.
+            </span>
+          </span>
+        </label>
+
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+          {accountLearning && (
+            <Badge variant="outline" className="text-[10px] font-mono">
+              {accountLearning.verifiedPostCount} verified post
+              {accountLearning.verifiedPostCount === 1 ? "" : "s"}
+            </Badge>
+          )}
+          {accountLearning && (
+            <Button
+              type="button"
+              size="xs"
+              variant="ghost"
+              aria-expanded={showLearningPreview}
+              onClick={() => setShowLearningPreview((prev) => !prev)}
+            >
+              {showLearningPreview ? (
+                <>
+                  <ChevronUp className="size-3.5" />
+                  Hide preview
+                </>
+              ) : (
+                <>
+                  <ChevronDown className="size-3.5" />
+                  Preview
+                </>
+              )}
+            </Button>
+          )}
+        </div>
+      </div>
+
+      {savedItem.generationMeta?.usedAccountLearning !== undefined && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          <Badge
+            variant={savedItem.generationMeta.usedAccountLearning ? "secondary" : "outline"}
+            className="text-[10px]"
+          >
+            {savedItem.generationMeta.usedAccountLearning
+              ? "Last run used account learnings"
+              : "Last run did not use account learnings"}
+          </Badge>
+        </div>
+      )}
+
+      {accountLearning && showLearningPreview && (
+        <div className="border-t pt-2.5 flex flex-col gap-2 text-[11px]">
+          {accountLearning.summaryLines.length > 0 && (
+            <ul className="flex flex-col gap-1 list-disc pl-4 text-foreground/90">
+              {accountLearning.summaryLines.map((line) => (
+                <li key={line} className="leading-relaxed">
+                  {line}
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {accountLearning.topVerifiedTopics.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium text-muted-foreground">Verified Topics</span>
+              <div className="flex flex-wrap gap-1">
+                {accountLearning.topVerifiedTopics.map((t) => (
+                  <Badge
+                    key={t.label}
+                    variant="secondary"
+                    className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                  >
+                    {t.label} · {t.reelCount} posts
+                    {t.totalEnquiries > 0
+                      ? ` · ${t.totalEnquiries} ${t.totalEnquiries === 1 ? "enquiry" : "enquiries"}`
+                      : ""}
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {accountLearning.topOpeningStyles.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium text-muted-foreground">Opening Styles</span>
+              <div className="flex flex-wrap gap-1">
+                {accountLearning.topOpeningStyles.map((s) => (
+                  <Badge
+                    key={s.label}
+                    variant="outline"
+                    className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                  >
+                    {s.label} · {s.reelCount} posts
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {accountLearning.topViewerActions.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium text-muted-foreground">Viewer Actions</span>
+              <div className="flex flex-wrap gap-1">
+                {accountLearning.topViewerActions.map((a) => (
+                  <Badge
+                    key={a.label}
+                    variant="outline"
+                    className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                  >
+                    {a.label} · {a.reelCount} posts
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {accountLearning.relevantDemands.length > 0 && (
+            <div className="flex flex-col gap-1">
+              <span className="font-medium text-muted-foreground">
+                {accountLearning.relevantDemands.some((d) => d.isTopicMatch)
+                  ? "Matching Audience Questions"
+                  : "Recurring Audience Questions"}
+              </span>
+              <div className="flex flex-wrap gap-1">
+                {accountLearning.relevantDemands.map((d) => (
+                  <Badge
+                    key={d.label}
+                    variant="outline"
+                    className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                  >
+                    {d.label} ({d.supportingCommentCount} comments)
+                  </Badge>
+                ))}
+              </div>
+            </div>
+          )}
+
+          <p className="text-muted-foreground leading-relaxed">
+            {accountLearning.limitationsNote}
+          </p>
+        </div>
+      )}
+    </div>
+  );
+
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
       <ReviewAndSaveBar
@@ -590,20 +788,40 @@ export function StudioEditorWorkspace({
             <CardHeader className="gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <CardTitle className="text-base">Draft Brief &amp; Metadata</CardTitle>
-                <Button
-                  type="button"
-                  size="xs"
-                  variant="ghost"
-                  onClick={() => setShowBriefSettings((prev) => !prev)}
-                >
-                  {showBriefSettings ? <ChevronUp /> : <ChevronDown />}
-                  {showBriefSettings ? "Hide Voice & Brief" : "Voice & Brief Settings"}
-                </Button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <Link href="/studio/calendar">
+                    <Button type="button" size="xs" variant="outline">
+                      <CalendarDays className="size-3.5" />
+                      Plan on Calendar
+                    </Button>
+                  </Link>
+                  <Button
+                    type="button"
+                    size="xs"
+                    variant="ghost"
+                    onClick={() => setShowBriefSettings((prev) => !prev)}
+                  >
+                    {showBriefSettings ? <ChevronUp /> : <ChevronDown />}
+                    {showBriefSettings ? "Hide Voice & Brief" : "Voice & Brief Settings"}
+                  </Button>
+                </div>
               </div>
-              <CardDescription>
-                {STUDIO_LANGUAGE_LABELS[draft.language]} · {STUDIO_TONE_LABELS[draft.tone]} ·{" "}
-                {STUDIO_DURATION_PRESET_LABELS[draft.durationPreset]}
-              </CardDescription>
+              <div className="flex flex-wrap items-center gap-2">
+                <CardDescription>
+                  {STUDIO_LANGUAGE_LABELS[draft.language]} · {STUDIO_TONE_LABELS[draft.tone]} ·{" "}
+                  {STUDIO_DURATION_PRESET_LABELS[draft.durationPreset]}
+                </CardDescription>
+                {savedItem.generationMeta?.usedAccountLearning !== undefined && (
+                  <Badge
+                    variant={savedItem.generationMeta.usedAccountLearning ? "secondary" : "outline"}
+                    className="text-[10px]"
+                  >
+                    {savedItem.generationMeta.usedAccountLearning
+                      ? "Used account learnings"
+                      : "Without account learnings"}
+                  </Badge>
+                )}
+              </div>
             </CardHeader>
 
             <CardContent className="flex flex-col gap-4">
@@ -637,7 +855,7 @@ export function StudioEditorWorkspace({
 
                 <div className="flex flex-col gap-1.5">
                   <label htmlFor="editor-pillar" className="text-xs font-medium text-muted-foreground">
-                    Content Pillar
+                    Main Topic (optional)
                   </label>
                   <Input
                     id="editor-pillar"
@@ -877,6 +1095,9 @@ export function StudioEditorWorkspace({
                       disabled={isBusy}
                     />
                   </div>
+
+                  {savedItem.scriptPackage &&
+                    renderAccountLearningControl("editor-include-learning-brief")}
                 </div>
               )}
             </CardContent>
@@ -896,6 +1117,9 @@ export function StudioEditorWorkspace({
                     {savedItem.coreIdea}
                   </div>
                 )}
+
+                {renderAccountLearningControl("editor-include-learning-generate")}
+
                 <div>
                   <Button
                     type="button"
@@ -1046,14 +1270,14 @@ export function StudioEditorWorkspace({
                 <div className="flex items-center justify-between gap-2">
                   <CardTitle className="text-sm flex items-center gap-1.5">
                     <BarChart3 className="size-4" />
-                    <span>Published Instagram Performance</span>
+                    <span>Linked Instagram Post Results</span>
                   </CardTitle>
                   <Badge variant="secondary" className="font-mono text-[11px]">
                     {linkedPosts.length} post{linkedPosts.length === 1 ? "" : "s"}
                   </Badge>
                 </div>
                 <CardDescription className="text-xs">
-                  Reconciled live post metrics &amp; comment-originated leads.
+                  Reconciled live post metrics &amp; comment-originated enquiries (evaluated individually per post).
                 </CardDescription>
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
@@ -1070,6 +1294,19 @@ export function StudioEditorWorkspace({
                       publishedLabel = post.publishedAt.slice(0, 10);
                     }
                   }
+                  const outcome = evaluateRecommendationOutcome({
+                    contentId: post.contentId,
+                    actual: {
+                      views: post.views,
+                      reach: post.reach,
+                      engagementRateByReach: post.engagementRateByReach,
+                      saveRateByReach: post.saveRateByReach,
+                      attributedLeadCount: post.leadCount,
+                      snapshotStatus: post.snapshotStatus,
+                    },
+                    currentPeerBaseline: { medianViews: post.baselineMedianViews },
+                    sourceContext: savedItem.sourceContext,
+                  });
 
                   return (
                     <div
@@ -1111,11 +1348,51 @@ export function StudioEditorWorkspace({
                           </div>
                         </div>
                         <div>
-                          <div className="text-muted-foreground">Leads</div>
+                          <div className="text-muted-foreground">Enquiries</div>
                           <div className="font-mono font-semibold tabular-nums">
                             {post.leadCount}
                           </div>
                         </div>
+                      </div>
+
+                      <div className="rounded-md border bg-background/70 p-2 flex flex-col gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
+                          {outcome.improvedCount > 0 && (
+                            <Badge
+                              variant="outline"
+                              className={`h-4 px-1.5 text-[10px] ${getOutcomeBadgeClass("improved")}`}
+                            >
+                              {outcome.improvedCount} Improved
+                            </Badge>
+                          )}
+                          {outcome.declinedCount > 0 && (
+                            <Badge
+                              variant="outline"
+                              className={`h-4 px-1.5 text-[10px] ${getOutcomeBadgeClass("declined")}`}
+                            >
+                              {outcome.declinedCount} Declined
+                            </Badge>
+                          )}
+                          {outcome.similarCount > 0 && (
+                            <Badge
+                              variant="outline"
+                              className={`h-4 px-1.5 text-[10px] ${getOutcomeBadgeClass("similar")}`}
+                            >
+                              {outcome.similarCount} Similar
+                            </Badge>
+                          )}
+                          {outcome.inconclusiveCount > 0 && (
+                            <Badge
+                              variant="outline"
+                              className={`h-4 px-1.5 text-[10px] ${getOutcomeBadgeClass("inconclusive")}`}
+                            >
+                              {outcome.inconclusiveCount} Inconclusive
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-[11px] text-muted-foreground leading-snug">
+                          {outcome.headline}
+                        </p>
                       </div>
 
                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t">

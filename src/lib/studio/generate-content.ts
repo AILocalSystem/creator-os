@@ -17,6 +17,10 @@ import {
   type StudioSourceKind,
 } from "@/lib/studio/constants";
 import {
+  loadStudioAccountLearningContext,
+  type StudioAccountLearningContext,
+} from "@/lib/studio/account-learning-context";
+import {
   buildCaptionRegenerationUserMessage,
   buildFullGenerationUserMessage,
   buildSectionRegenerationUserMessage,
@@ -192,6 +196,31 @@ async function loadScopedMasterContent(
   });
 }
 
+function mergeBriefWithLearning(
+  base: StudioBrief,
+  override?: Partial<StudioBrief>,
+  explicitIncludeAccountLearning?: boolean
+) {
+  const merged = createDefaultStudioBrief({
+    audience: override?.audience ?? base.audience,
+    objective: override?.objective ?? base.objective,
+    language: override?.language ?? base.language,
+    tone: override?.tone ?? base.tone,
+    durationPreset: override?.durationPreset ?? base.durationPreset,
+    targetDurationSec: override?.targetDurationSec ?? base.targetDurationSec,
+    format: override?.format ?? base.format,
+  });
+  const includeAccountLearning =
+    explicitIncludeAccountLearning ??
+    override?.includeAccountLearning ??
+    base.includeAccountLearning;
+
+  return {
+    ...merged,
+    ...(includeAccountLearning !== undefined ? { includeAccountLearning } : {}),
+  };
+}
+
 export async function createRecommendationIdeaDraft(
   accountId: string,
   contextInput: SourceRecommendationContext & {
@@ -204,16 +233,25 @@ export async function createRecommendationIdeaDraft(
     ...contextInput,
     capturedAt: contextInput.capturedAt ?? new Date().toISOString(),
   });
-  const brief = StudioBriefSchema.parse(
-    createDefaultStudioBrief({
-      ...(contextInput.brief ?? {}),
-      objective:
-        contextInput.brief?.objective ??
-        (parsedContext.whyAudienceWantsIt?.trim()
-          ? `Address audience demand: ${parsedContext.whyAudienceWantsIt.trim().slice(0, 220)}`
-          : undefined),
-    })
-  );
+  const defaultBrief = createDefaultStudioBrief({
+    audience: contextInput.brief?.audience,
+    objective:
+      contextInput.brief?.objective ??
+      (parsedContext.whyAudienceWantsIt?.trim()
+        ? `Address audience demand: ${parsedContext.whyAudienceWantsIt.trim().slice(0, 220)}`
+        : undefined),
+    language: contextInput.brief?.language,
+    tone: contextInput.brief?.tone,
+    durationPreset: contextInput.brief?.durationPreset,
+    targetDurationSec: contextInput.brief?.targetDurationSec,
+    format: contextInput.brief?.format,
+  });
+  const brief = StudioBriefSchema.parse({
+    ...defaultBrief,
+    ...(contextInput.brief?.includeAccountLearning !== undefined
+      ? { includeAccountLearning: contextInput.brief.includeAccountLearning }
+      : {}),
+  });
 
   const resolvedFormat: PlannerContentFormat =
     parsedContext.suggestedVideoStyle &&
@@ -257,7 +295,20 @@ export async function createManualContentDraft(
     seriesOrCampaign?: string | null;
   }
 ): Promise<StudioContentItem> {
-  const brief = StudioBriefSchema.parse(createDefaultStudioBrief(briefInput));
+  const brief = StudioBriefSchema.parse({
+    ...createDefaultStudioBrief({
+      audience: briefInput.audience,
+      objective: briefInput.objective,
+      language: briefInput.language,
+      tone: briefInput.tone,
+      durationPreset: briefInput.durationPreset,
+      targetDurationSec: briefInput.targetDurationSec,
+      format: briefInput.format,
+    }),
+    ...(briefInput.includeAccountLearning !== undefined
+      ? { includeAccountLearning: briefInput.includeAccountLearning }
+      : {}),
+  });
   const resolvedTitle = title?.trim() || extras?.topic?.trim() || "Untitled Reel Draft";
   const resolvedTopic = extras?.topic?.trim() || title?.trim() || null;
   const resolvedFormat = normalizePlannerFormat(extras?.format ?? brief.format);
@@ -290,7 +341,8 @@ export async function generateFullScriptForMasterContent(
   masterContentId: string,
   accountIdsScope: readonly string[],
   provider?: ContentStudioAIProvider,
-  briefOverride?: Partial<StudioBrief>
+  briefOverride?: Partial<StudioBrief>,
+  options?: { includeAccountLearning?: boolean }
 ): Promise<StudioMutationResult> {
   if (accountIdsScope.length === 0) {
     return {
@@ -316,11 +368,10 @@ export async function generateFullScriptForMasterContent(
     };
   }
 
-  const baseBrief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const baseBrief: StudioBrief =
+    parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
   const briefParsed = StudioBriefSchema.safeParse(
-    briefOverride
-      ? createDefaultStudioBrief({ ...baseBrief, ...briefOverride })
-      : baseBrief
+    mergeBriefWithLearning(baseBrief, briefOverride, options?.includeAccountLearning)
   );
   if (!briefParsed.success) {
     return {
@@ -330,6 +381,11 @@ export async function generateFullScriptForMasterContent(
     };
   }
   const brief = briefParsed.data;
+  const useLearning =
+    options?.includeAccountLearning ??
+    briefOverride?.includeAccountLearning ??
+    baseBrief.includeAccountLearning ??
+    false;
   const sourceContext = parseSourceContextJson(existing.sourceContextJson);
 
   let activeProvider: ContentStudioAIProvider;
@@ -342,6 +398,13 @@ export async function generateFullScriptForMasterContent(
       code: "generation_failed",
     };
   }
+
+  const accountLearning: StudioAccountLearningContext | null = useLearning
+    ? await loadStudioAccountLearningContext(existing.accountId, {
+        pillar: existing.contentPillar,
+        topic: existing.topic ?? existing.title,
+      })
+    : null;
 
   const systemPrompt = studioFullGenerationSystemPrompt(brief);
   let lastError = "";
@@ -359,6 +422,7 @@ export async function generateFullScriptForMasterContent(
           coreIdea: existing.coreIdea,
           brief,
           sourceContext,
+          accountLearning,
           retryHint: attempt > 0 ? lastError : undefined,
         })
       );
@@ -418,6 +482,7 @@ export async function generateFullScriptForMasterContent(
         publishingAssets,
         capturedAt: nowIso,
       },
+      usedAccountLearning: Boolean(accountLearning),
     };
 
     const hookText = scriptPackage.sections[0]?.text ?? existing.hook;
@@ -459,7 +524,11 @@ export async function generateFullScriptForMasterContent(
 export async function regenerateScriptSectionForMasterContent(
   masterContentId: string,
   accountIdsScope: readonly string[],
-  input: { sectionKey: ScriptSectionKey; instruction?: string },
+  input: {
+    sectionKey: ScriptSectionKey;
+    instruction?: string;
+    includeAccountLearning?: boolean;
+  },
   provider?: ContentStudioAIProvider
 ): Promise<StudioMutationResult> {
   if (accountIdsScope.length === 0) {
@@ -495,7 +564,9 @@ export async function regenerateScriptSectionForMasterContent(
     };
   }
 
-  const brief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const brief: StudioBrief =
+    parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const useLearning = input.includeAccountLearning ?? brief.includeAccountLearning ?? false;
   const sourceContext = parseSourceContextJson(existing.sourceContextJson);
 
   let activeProvider: ContentStudioAIProvider;
@@ -508,6 +579,13 @@ export async function regenerateScriptSectionForMasterContent(
       code: "generation_failed",
     };
   }
+
+  const accountLearning: StudioAccountLearningContext | null = useLearning
+    ? await loadStudioAccountLearningContext(existing.accountId, {
+        pillar: existing.contentPillar,
+        topic: existing.topic ?? existing.title,
+      })
+    : null;
 
   const systemPrompt = studioSectionRegenerationSystemPrompt(brief);
   let lastError = "";
@@ -525,6 +603,7 @@ export async function regenerateScriptSectionForMasterContent(
           coreIdea: existing.coreIdea,
           brief,
           sourceContext,
+          accountLearning,
           currentSections: currentScript.sections,
           targetSectionKey: input.sectionKey,
           instruction: input.instruction,
@@ -611,6 +690,7 @@ export async function regenerateScriptSectionForMasterContent(
             capturedAt: nowIso,
           }
         : existingMeta?.lastAiSnapshot,
+      usedAccountLearning: Boolean(accountLearning),
     };
 
     const postApprovalPatch = resolvePostApprovalEditPatch(existing, true);
@@ -660,7 +740,8 @@ export async function regenerateScriptSectionForMasterContent(
 export async function regenerateCaptionForMasterContent(
   masterContentId: string,
   accountIdsScope: readonly string[],
-  provider?: ContentStudioAIProvider
+  provider?: ContentStudioAIProvider,
+  options?: { includeAccountLearning?: boolean }
 ): Promise<StudioMutationResult> {
   if (accountIdsScope.length === 0) {
     return {
@@ -704,7 +785,9 @@ export async function regenerateCaptionForMasterContent(
     };
   }
 
-  const brief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const brief: StudioBrief =
+    parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const useLearning = options?.includeAccountLearning ?? brief.includeAccountLearning ?? false;
   const sourceContext = parseSourceContextJson(existing.sourceContextJson);
 
   let activeProvider: ContentStudioAIProvider;
@@ -717,6 +800,13 @@ export async function regenerateCaptionForMasterContent(
       code: "generation_failed",
     };
   }
+
+  const accountLearning: StudioAccountLearningContext | null = useLearning
+    ? await loadStudioAccountLearningContext(existing.accountId, {
+        pillar: existing.contentPillar,
+        topic: existing.topic ?? existing.title,
+      })
+    : null;
 
   const systemPrompt = studioCaptionRegenerationSystemPrompt(brief);
   let lastError = "";
@@ -734,6 +824,7 @@ export async function regenerateCaptionForMasterContent(
           coreIdea: existing.coreIdea,
           brief,
           sourceContext,
+          accountLearning,
           currentSections: currentScript.sections,
           retryHint: attempt > 0 ? lastError : undefined,
         })
@@ -796,6 +887,7 @@ export async function regenerateCaptionForMasterContent(
         publishingAssets: nextSnapshotAssets,
         capturedAt: nowIso,
       },
+      usedAccountLearning: Boolean(accountLearning),
     };
 
     const postApprovalPatch = resolvePostApprovalEditPatch(existing, true);
@@ -868,10 +960,11 @@ export async function saveManualStudioEdits(
   }
 
   const nowIso = new Date().toISOString();
-  const currentBrief = parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
+  const currentBrief: StudioBrief =
+    parseBriefJson(existing.briefJson) ?? createDefaultStudioBrief();
   const nextBriefParsed = StudioBriefSchema.safeParse(
     patch.brief
-      ? createDefaultStudioBrief({ ...currentBrief, ...patch.brief })
+      ? mergeBriefWithLearning(currentBrief, patch.brief)
       : currentBrief
   );
   if (!nextBriefParsed.success) {

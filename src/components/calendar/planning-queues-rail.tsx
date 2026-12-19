@@ -87,6 +87,25 @@ export function PlanningQueuesRail({
                         {item.contentPillar}
                       </Badge>
                     )}
+                    {item.sourceKind === "recommendation" && (
+                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
+                        From Idea
+                      </Badge>
+                    )}
+                    {item.sourceContext?.experiment && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 text-[10px] font-normal border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                      >
+                        Experiment
+                      </Badge>
+                    )}
+                    {item.linkedPublishedPostCount > 0 && (
+                      <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-mono">
+                        {item.linkedPublishedPostCount} Published Post
+                        {item.linkedPublishedPostCount === 1 ? "" : "s"}
+                      </Badge>
+                    )}
                   </div>
 
                   <div className="flex flex-wrap items-center gap-1.5 pt-1">
@@ -163,6 +182,25 @@ export function PlanningQueuesRail({
                     {item.contentPillar && (
                       <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-normal">
                         {item.contentPillar}
+                      </Badge>
+                    )}
+                    {item.sourceKind === "recommendation" && (
+                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px] font-normal">
+                        From Idea
+                      </Badge>
+                    )}
+                    {item.sourceContext?.experiment && (
+                      <Badge
+                        variant="outline"
+                        className="h-4 px-1.5 text-[10px] font-normal border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                      >
+                        Experiment
+                      </Badge>
+                    )}
+                    {item.linkedPublishedPostCount > 0 && (
+                      <Badge variant="outline" className="h-4 px-1.5 text-[10px] font-mono">
+                        {item.linkedPublishedPostCount} Published Post
+                        {item.linkedPublishedPostCount === 1 ? "" : "s"}
                       </Badge>
                     )}
                   </div>

@@ -15,6 +15,10 @@ import {
   toZonedDateKey,
   toZonedTimeKey,
 } from "@/lib/calendar/timezone";
+import {
+  computeCalendarPlanningInsights,
+  type CalendarPlanningInsights,
+} from "@/lib/calendar/planning-insights";
 import { toStudioContentItem, type StudioContentItem } from "@/lib/studio/generate-content";
 
 export type CalendarViewMode = "month" | "week" | "agenda";
@@ -32,6 +36,7 @@ export interface CalendarWorkspaceItem extends StudioContentItem {
   plannedDateKey: string | null;
   plannedTimeIst: string | null;
   plannedDisplayIst: string | null;
+  linkedPublishedPostCount: number;
 }
 
 export interface CalendarWorkspaceQueryParams {
@@ -75,11 +80,13 @@ export interface CalendarWorkspaceData {
     seriesOrCampaigns: string[];
     accounts: CalendarAccountOption[];
   };
+  planningInsights: CalendarPlanningInsights;
 }
 
 function enrichCalendarItem(
   row: MasterContent,
-  now: Date
+  now: Date,
+  linkedPublishedPostCount = 0
 ): CalendarWorkspaceItem {
   const dto = toStudioContentItem(row);
   const tz = dto.plannedTimezone ?? DEFAULT_CREATOR_TIMEZONE;
@@ -108,6 +115,7 @@ function enrichCalendarItem(
     plannedDateKey,
     plannedTimeIst,
     plannedDisplayIst,
+    linkedPublishedPostCount,
   };
 }
 
@@ -242,13 +250,17 @@ export async function getCalendarWorkspaceData(
       seriesOrCampaigns: [],
       accounts: [...scopedAccounts],
     },
+    planningInsights: computeCalendarPlanningInsights([], {
+      linkedPostCountByMasterId: {},
+      unlinkedPublishedPostsCount: 0,
+    }),
   });
 
   if (effectiveAccountIds.length === 0) {
     return emptyResult();
   }
 
-  const [rows, contentPillars] = await Promise.all([
+  const [rows, contentPillars, igContents] = await Promise.all([
     db.masterContent.findMany({
       where: {
         accountId: { in: effectiveAccountIds },
@@ -259,7 +271,28 @@ export async function getCalendarWorkspaceData(
       orderBy: { name: "asc" },
       select: { name: true },
     }),
+    db.content.findMany({
+      where: {
+        accountId: { in: effectiveAccountIds },
+        platform: "instagram",
+      },
+      select: {
+        masterContentId: true,
+        isStandalone: true,
+      },
+    }),
   ]);
+
+  const linkedPostCountByMasterId: Record<string, number> = {};
+  let unlinkedPublishedPostsCount = 0;
+  for (const post of igContents) {
+    if (post.masterContentId) {
+      linkedPostCountByMasterId[post.masterContentId] =
+        (linkedPostCountByMasterId[post.masterContentId] ?? 0) + 1;
+    } else if (!post.isStandalone) {
+      unlinkedPublishedPostsCount += 1;
+    }
+  }
 
   const sameDayConflictCounts: Record<string, number> = {};
   const accountDayConflictCounts: Record<string, number> = {};
@@ -279,7 +312,11 @@ export async function getCalendarWorkspaceData(
       archivedCount += 1;
     }
 
-    const enriched = enrichCalendarItem(row, now);
+    const enriched = enrichCalendarItem(
+      row,
+      now,
+      linkedPostCountByMasterId[row.id] ?? 0
+    );
     enrichedItems.push(enriched);
 
     if (enriched.status !== "rejected" && enriched.plannedDateKey) {
@@ -380,5 +417,9 @@ export async function getCalendarWorkspaceData(
       seriesOrCampaigns: [...seriesSet].sort((a, b) => a.localeCompare(b)),
       accounts: [...scopedAccounts],
     },
+    planningInsights: computeCalendarPlanningInsights(enrichedItems, {
+      linkedPostCountByMasterId,
+      unlinkedPublishedPostsCount,
+    }),
   };
 }

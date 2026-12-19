@@ -137,3 +137,115 @@ test("studio generation actions validate inputs and reject out-of-scope IDs with
   const missingCap = await regenerateCaptionAction({ masterContentId: "missing-id" });
   assert.equal(missingCap.ok, false);
 });
+
+test("includeAccountLearning opt-in persists across create/save actions and respects real/demo isolation", async () => {
+  const realFixture = await createFixture();
+  const tag = randomUUID().slice(0, 8);
+  const demoAccount = await db.account.create({
+    data: {
+      platform: "instagram",
+      platformAccountId: `mock-instagram-learn-${tag}`,
+      username: `mock-learn-${tag}`,
+      status: "connected",
+    },
+  });
+
+  try {
+    // Omitted opt-in never auto-enables learned context.
+    const defaultDraft = await createManualStudioContentAction({
+      accountId: realFixture.account.id,
+      title: "Default Learning Draft",
+      brief: { language: "english" },
+    });
+    assert.equal(defaultDraft.ok, true);
+    if (!defaultDraft.ok) return;
+    assert.equal(Boolean(defaultDraft.item.brief.includeAccountLearning), false);
+
+    // Explicit opt-in persists cleanly on creation.
+    const optedIn = await createManualStudioContentAction({
+      accountId: realFixture.account.id,
+      title: "Opted-In Learning Draft",
+      contentPillar: "WhatsApp AI",
+      brief: {
+        language: "hinglish",
+        durationPreset: "45_60s",
+        includeAccountLearning: true,
+      },
+    });
+    assert.equal(optedIn.ok, true);
+    if (!optedIn.ok) return;
+    assert.equal(optedIn.item.brief.includeAccountLearning, true);
+
+    // Toggling off and back on persists cleanly via saveStudioDraftAction.
+    const turnedOff = await saveStudioDraftAction({
+      masterContentId: optedIn.id,
+      expectedUpdatedAt: optedIn.item.updatedAt,
+      patch: { brief: { includeAccountLearning: false } },
+    });
+    assert.equal(turnedOff.ok, true);
+    if (!turnedOff.ok) return;
+    assert.equal(turnedOff.item.brief.includeAccountLearning, false);
+
+    const turnedOn = await saveStudioDraftAction({
+      masterContentId: optedIn.id,
+      expectedUpdatedAt: turnedOff.item.updatedAt,
+      patch: { brief: { includeAccountLearning: true } },
+    });
+    assert.equal(turnedOn.ok, true);
+    if (!turnedOn.ok) return;
+    assert.equal(turnedOn.item.brief.includeAccountLearning, true);
+
+    // Real/demo isolation still blocks mutating or invoking learning actions on demo drafts.
+    const demoDraft = await db.masterContent.create({
+      data: {
+        accountId: demoAccount.id,
+        title: "Demo Learning Draft",
+        status: "idea",
+        sourceKind: "manual",
+      },
+    });
+
+    const demoCreateBlocked = await createManualStudioContentAction({
+      accountId: demoAccount.id,
+      title: "Blocked Demo Opt-In",
+      brief: { includeAccountLearning: true },
+    });
+    assert.equal(demoCreateBlocked.ok, false);
+    if (!demoCreateBlocked.ok) assert.equal(demoCreateBlocked.code, "forbidden");
+
+    const demoSaveBlocked = await saveStudioDraftAction({
+      masterContentId: demoDraft.id,
+      patch: { brief: { includeAccountLearning: true } },
+    });
+    assert.equal(demoSaveBlocked.ok, false);
+    if (!demoSaveBlocked.ok) assert.equal(demoSaveBlocked.code, "not_found");
+
+    const demoGenBlocked = await generateFullScriptAction({
+      masterContentId: demoDraft.id,
+      includeAccountLearning: true,
+    });
+    assert.equal(demoGenBlocked.ok, false);
+    if (!demoGenBlocked.ok) assert.equal(demoGenBlocked.code, "not_found");
+
+    const demoSecBlocked = await regenerateSectionAction({
+      masterContentId: demoDraft.id,
+      sectionKey: "hook",
+      includeAccountLearning: true,
+    });
+    assert.equal(demoSecBlocked.ok, false);
+    if (!demoSecBlocked.ok) assert.equal(demoSecBlocked.code, "not_found");
+
+    const demoCapBlocked = await regenerateCaptionAction({
+      masterContentId: demoDraft.id,
+      includeAccountLearning: true,
+    });
+    assert.equal(demoCapBlocked.ok, false);
+    if (!demoCapBlocked.ok) assert.equal(demoCapBlocked.code, "not_found");
+  } finally {
+    await db.masterContent.deleteMany({
+      where: { accountId: { in: [realFixture.account.id, demoAccount.id] } },
+    });
+    await db.account.delete({ where: { id: demoAccount.id } }).catch(() => {});
+    await realFixture.cleanup();
+  }
+});

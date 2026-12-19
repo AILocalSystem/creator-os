@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, Info, Loader2, Save, Sparkles } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Info, Loader2, Save, Sparkles } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -34,6 +34,7 @@ import {
   type StudioLanguage,
   type StudioTone,
 } from "@/lib/studio/constants";
+import type { StudioAccountLearningContext } from "@/lib/studio/account-learning-context";
 import type { StudioBrief, StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
 
 export interface ScopedInstagramAccountOption {
@@ -46,6 +47,7 @@ export function StudioCreationForm({
   scopedAccounts,
   existingDraft,
   initialPrefill,
+  learningByAccount,
   missingRequestedDraft,
 }: {
   scopedAccounts: ScopedInstagramAccountOption[];
@@ -56,6 +58,7 @@ export function StudioCreationForm({
     objective?: string;
     accountId?: string;
   };
+  learningByAccount?: Record<string, StudioAccountLearningContext>;
   missingRequestedDraft?: boolean;
 }) {
   const router = useRouter();
@@ -113,6 +116,10 @@ export function StudioCreationForm({
   const [plannerFormat, setPlannerFormat] = useState<PlannerContentFormat>(
     existingDraft?.format ?? "talking_head_reel"
   );
+  const [includeAccountLearning, setIncludeAccountLearning] = useState<boolean>(
+    existingDraft?.brief.includeAccountLearning ?? false
+  );
+  const [showLearningPreview, setShowLearningPreview] = useState<boolean>(false);
 
   const [submittingMode, setSubmittingMode] = useState<"generate" | "save_only" | null>(null);
   const [errorState, setErrorState] = useState<{
@@ -137,6 +144,7 @@ export function StudioCreationForm({
       durationPreset,
       targetDurationSec: STUDIO_DURATION_PRESET_CONFIG[durationPreset].targetSec,
       format,
+      includeAccountLearning,
     };
   }
 
@@ -332,6 +340,9 @@ export function StudioCreationForm({
   }
 
   const activeAccount = scopedAccounts.find((a) => a.id === accountId) ?? scopedAccounts[0];
+  const activeLearning = activeAccount
+    ? (learningByAccount?.[activeAccount.id] ?? null)
+    : null;
 
   return (
     <div className="flex flex-col gap-6">
@@ -667,6 +678,167 @@ export function StudioCreationForm({
                     </SelectContent>
                   </Select>
                 </div>
+              </div>
+
+              <div className="rounded-lg border bg-muted/25 p-3.5 flex flex-col gap-2.5">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <label
+                    htmlFor="studio-include-learning"
+                    className="flex items-start gap-2.5 cursor-pointer min-w-0 flex-1"
+                  >
+                    <input
+                      id="studio-include-learning"
+                      type="checkbox"
+                      checked={includeAccountLearning}
+                      onChange={(e) => setIncludeAccountLearning(e.target.checked)}
+                      disabled={isBusy}
+                      className="mt-0.5 size-4 shrink-0 rounded border-input accent-foreground"
+                    />
+                    <span className="flex flex-col gap-0.5 min-w-0">
+                      <span className="text-xs font-medium text-foreground">
+                        Include what&apos;s worked on this account
+                      </span>
+                      <span className="text-[11px] text-muted-foreground leading-relaxed">
+                        You decide — when enabled, AI uses only your verified topics, opening styles, viewer actions, and matching audience questions.
+                      </span>
+                    </span>
+                  </label>
+
+                  <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                    <Badge variant="outline" className="text-[10px] font-mono">
+                      {activeLearning
+                        ? `${activeLearning.verifiedPostCount} verified post${activeLearning.verifiedPostCount === 1 ? "" : "s"}`
+                        : "0 verified posts"}
+                    </Badge>
+                    {activeLearning && (
+                      <Button
+                        type="button"
+                        size="xs"
+                        variant="ghost"
+                        aria-expanded={showLearningPreview}
+                        onClick={() => setShowLearningPreview((prev) => !prev)}
+                      >
+                        {showLearningPreview ? (
+                          <>
+                            <ChevronUp className="size-3.5" />
+                            Hide preview
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="size-3.5" />
+                            Preview
+                          </>
+                        )}
+                      </Button>
+                    )}
+                  </div>
+                </div>
+
+                {activeLearning && !activeLearning.hasEnoughHistory && (
+                  <p className="text-[11px] text-muted-foreground">
+                    Early account history ({activeLearning.verifiedPostCount} verified{" "}
+                    {activeLearning.verifiedPostCount === 1 ? "post" : "posts"}). You can still enable this to include any verified patterns or recurring audience questions once available.
+                  </p>
+                )}
+
+                {activeLearning && showLearningPreview && (
+                  <div className="border-t pt-2.5 flex flex-col gap-2.5 text-[11px]">
+                    {activeLearning.summaryLines.length > 0 && (
+                      <ul className="flex flex-col gap-1 text-foreground/90 list-disc pl-4">
+                        {activeLearning.summaryLines.map((line) => (
+                          <li key={line} className="leading-relaxed">
+                            {line}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+
+                    {activeLearning.topVerifiedTopics.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Verified Topics
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topVerifiedTopics.map((topicItem) => (
+                            <Badge
+                              key={topicItem.label}
+                              variant="secondary"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {topicItem.label} · {topicItem.reelCount} posts
+                              {topicItem.totalEnquiries > 0
+                                ? ` · ${topicItem.totalEnquiries} ${topicItem.totalEnquiries === 1 ? "enquiry" : "enquiries"}`
+                                : ""}
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.topOpeningStyles.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Opening Styles
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topOpeningStyles.map((styleItem) => (
+                            <Badge
+                              key={styleItem.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {styleItem.label} · {styleItem.reelCount} posts
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.topViewerActions.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          Viewer Actions
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.topViewerActions.map((actionItem) => (
+                            <Badge
+                              key={actionItem.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {actionItem.label} · {actionItem.reelCount} posts
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    {activeLearning.relevantDemands.length > 0 && (
+                      <div className="flex flex-col gap-1">
+                        <span className="font-medium text-muted-foreground">
+                          {activeLearning.relevantDemands.some((d) => d.isTopicMatch)
+                            ? "Matching Audience Questions"
+                            : "Recurring Audience Questions"}
+                        </span>
+                        <div className="flex flex-wrap gap-1">
+                          {activeLearning.relevantDemands.map((demand) => (
+                            <Badge
+                              key={demand.label}
+                              variant="outline"
+                              className="h-auto py-0.5 px-2 text-[10px] font-normal whitespace-normal text-left"
+                            >
+                              {demand.label} ({demand.supportingCommentCount} comments)
+                            </Badge>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+
+                    <p className="text-muted-foreground leading-relaxed">
+                      {activeLearning.limitationsNote}
+                    </p>
+                  </div>
+                )}
               </div>
 
               <div className="flex flex-wrap items-center gap-3 pt-2">

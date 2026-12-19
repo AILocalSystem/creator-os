@@ -189,3 +189,40 @@ test("src/lib/intelligence/pattern-discovery.ts is strictly client-safe and impo
     );
   }
 });
+
+test("src/lib/intelligence/recommendation-outcome.ts is strictly client-safe and imports no server-only modules", () => {
+  const targetPath = path.join(
+    ROOT_DIR,
+    "src",
+    "lib",
+    "intelligence",
+    "recommendation-outcome.ts"
+  );
+  const content = fs.readFileSync(targetPath, "utf8");
+  const relPath = path.relative(ROOT_DIR, targetPath);
+
+  const serverForbiddenPatterns: Array<{ label: string; regex: RegExp }> = [
+    ...FORBIDDEN_IMPORT_PATTERNS,
+    { label: "node:*", regex: /from\s+["']node:[^"']+["']/ },
+  ];
+
+  for (const { label, regex } of serverForbiddenPatterns) {
+    assert.equal(
+      regex.test(content),
+      false,
+      `${relPath} must not import ${label} across the client boundary`
+    );
+  }
+
+  for (const mod of [
+    ...TYPE_ONLY_ALLOWED_MODULES,
+    "@/lib/intelligence/performance-intelligence",
+    "@/lib/studio/schema",
+  ]) {
+    assert.equal(
+      hasRuntimeImportFromModule(content, mod),
+      false,
+      `${relPath} may only use \`import type\` from ${mod}`
+    );
+  }
+});

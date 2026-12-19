@@ -134,6 +134,7 @@ export const StudioBriefSchema = z.object({
   durationPreset: z.enum(STUDIO_DURATION_PRESETS).default("45_60s"),
   targetDurationSec: z.number().int().min(15).max(180).default(55),
   format: z.enum(STUDIO_FORMATS).default("talking_head_reel"),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 export type StudioBrief = z.infer<typeof StudioBriefSchema>;
@@ -196,6 +197,7 @@ export const GenerationMetaSchema = z.object({
   lastGeneratedScope: z.enum(["full", "section", "caption"]),
   lastGeneratedSectionKey: z.enum(SCRIPT_SECTION_KEYS).nullable().optional(),
   lastAiSnapshot: StudioAiSnapshotSchema.optional(),
+  usedAccountLearning: z.boolean().optional(),
 });
 
 export type GenerationMeta = z.infer<typeof GenerationMetaSchema>;

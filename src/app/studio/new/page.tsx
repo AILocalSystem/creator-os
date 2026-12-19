@@ -1,6 +1,10 @@
 import { WorkspaceScopeBanner } from "@/components/workspace-scope-banner";
 import { StudioCreationForm } from "@/components/studio/studio-creation-form";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
+import {
+  loadStudioAccountLearningContext,
+  type StudioAccountLearningContext,
+} from "@/lib/studio/account-learning-context";
 import { getStudioContentById } from "@/lib/studio/generate-content";
 
 export const dynamic = "force-dynamic";
@@ -52,6 +56,18 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
         }
       : undefined;
 
+  const learningEntries = await Promise.all(
+    instagramAccounts.map(async (acc) => {
+      const ctx = await loadStudioAccountLearningContext(acc.id, {
+        pillar: prefillPillar ?? existingDraft?.contentPillar ?? null,
+        topic: prefillTopic ?? existingDraft?.topic ?? null,
+      });
+      return [acc.id, ctx] as const;
+    })
+  );
+  const learningByAccount: Record<string, StudioAccountLearningContext> =
+    Object.fromEntries(learningEntries);
+
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
       <WorkspaceScopeBanner />
@@ -71,6 +87,7 @@ export default async function StudioNewPage(props: PageProps<"/studio/new">) {
         scopedAccounts={instagramAccounts}
         existingDraft={existingDraft}
         initialPrefill={initialPrefill}
+        learningByAccount={learningByAccount}
         missingRequestedDraft={Boolean(draftId && !existingDraft)}
       />
     </div>

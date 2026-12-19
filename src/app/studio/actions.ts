@@ -36,16 +36,19 @@ const CreateManualStudioContentSchema = z.object({
 const GenerateFullScriptSchema = z.object({
   masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
   briefOverride: StudioBriefPatchSchema.optional(),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateSectionSchema = z.object({
   masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
   sectionKey: z.enum(SCRIPT_SECTION_KEYS),
   instruction: z.string().trim().max(400).optional(),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const RegenerateCaptionSchema = z.object({
   masterContentId: z.string().trim().min(1, "MasterContent ID is required"),
+  includeAccountLearning: z.boolean().optional(),
 });
 
 const SaveStudioDraftSchema = z.object({
@@ -136,9 +139,13 @@ export async function createManualStudioContentAction(
     );
 
     if (data.generateNow) {
+      const includeAccountLearning = Boolean(data.brief?.includeAccountLearning);
       const generated = await generateFullScriptForMasterContent(
         item.id,
-        scope.scopedAccountIds
+        scope.scopedAccountIds,
+        undefined,
+        undefined,
+        { includeAccountLearning }
       );
       revalidateStudioPaths(item.id);
       if (!generated.ok) {
@@ -189,7 +196,8 @@ export async function generateFullScriptAction(
       parsed.data.masterContentId,
       scope.scopedAccountIds,
       undefined,
-      parsed.data.briefOverride
+      parsed.data.briefOverride,
+      { includeAccountLearning: parsed.data.includeAccountLearning }
     );
     if (!result.ok) {
       return result;
@@ -222,6 +230,7 @@ export async function regenerateSectionAction(
       {
         sectionKey: parsed.data.sectionKey,
         instruction: parsed.data.instruction,
+        includeAccountLearning: parsed.data.includeAccountLearning,
       }
     );
     if (!result.ok) {
@@ -251,7 +260,9 @@ export async function regenerateCaptionAction(
     const scope = await getServerDataScope();
     const result = await regenerateCaptionForMasterContent(
       parsed.data.masterContentId,
-      scope.scopedAccountIds
+      scope.scopedAccountIds,
+      undefined,
+      { includeAccountLearning: parsed.data.includeAccountLearning }
     );
     if (!result.ok) {
       return result;

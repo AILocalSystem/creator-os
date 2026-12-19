@@ -15,6 +15,7 @@ const FORBIDDEN_IMPORT_PATTERNS: Array<{ label: string; regex: RegExp }> = [
   { label: "@/lib/studio/prompt", regex: /from\s+["']@\/lib\/studio\/prompt["']/ },
   { label: "@/lib/ai/*", regex: /from\s+["']@\/lib\/ai\// },
   { label: "@prisma/client", regex: /from\s+["']@prisma\/client["']/ },
+  { label: "node:*", regex: /from\s+["']node:[^"']+["']/ },
 ];
 
 // Any import from `@/lib/calendar/queries` inside client modules must be type-only.
@@ -61,6 +62,7 @@ test("calendar client components and client-safe modules never import server-onl
     ...componentFiles,
     path.join(ROOT_DIR, "src", "lib", "calendar", "timezone.ts"),
     path.join(ROOT_DIR, "src", "lib", "calendar", "lifecycle.ts"),
+    path.join(ROOT_DIR, "src", "lib", "calendar", "planning-insights.ts"),
   ];
 
   for (const filePath of targets) {

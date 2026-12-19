@@ -15,6 +15,7 @@ import {
   type MetricStatusCode,
   type PerformanceTier,
 } from "@/lib/analytics/metrics";
+import { normalizeCanonicalFormat } from "@/lib/intelligence/performance-metrics";
 import {
   evaluateAccountInsightsHealth,
   type AccountInsightsHealth,
@@ -1063,13 +1064,20 @@ export async function getContentPerformanceDetail(
     return null;
   }
 
-  // Same-format median baseline across this account
+  // Same canonical-format leave-one-out median baseline across this account/platform
+  const targetCanonicalFormat = normalizeCanonicalFormat(
+    content.mediaProductType,
+    content.contentType
+  );
   const peerContents = await db.content.findMany({
     where: {
       accountId: content.accountId,
-      contentType: content.contentType,
+      platform: content.platform,
     },
     select: {
+      id: true,
+      contentType: true,
+      mediaProductType: true,
       snapshots: {
         orderBy: { capturedAt: "desc" },
         take: 3,
@@ -1077,10 +1085,15 @@ export async function getContentPerformanceDetail(
       },
     },
   });
-  const peerViews = peerContents.map(
-    (p) => p.snapshots.find((s) => s.views !== null)?.views ?? null
-  );
-  const baseline = computeMedianBaseline(peerViews, 5);
+  const peerViews = peerContents
+    .filter(
+      (p) =>
+        p.id !== content.id &&
+        normalizeCanonicalFormat(p.mediaProductType, p.contentType) ===
+          targetCanonicalFormat
+    )
+    .map((p) => p.snapshots.find((s) => s.views !== null)?.views ?? null);
+  const baseline = computeMedianBaseline(peerViews, 3);
 
   const timelineDesc = [...content.snapshots].reverse();
   const latestSnap = timelineDesc[0] ?? null;
@@ -1244,6 +1257,10 @@ export interface LinkedMasterPostSummary {
   likes: number | null;
   comments: number | null;
   engagementRateByReach: number | null;
+  saveRateByReach: number | null;
+  shareRateByReach: number | null;
+  snapshotStatus: string | null;
+  baselineMedianViews: number | null;
   leadCount: number;
 }
 
@@ -1264,6 +1281,7 @@ export async function getLinkedPostsForMasterContent(
     where: {
       masterContentId: master.id,
       accountId: master.accountId,
+      platform: "instagram",
     },
     orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }],
     include: {
@@ -1277,11 +1295,45 @@ export async function getLinkedPostsForMasterContent(
     },
   });
 
+  const peerContents =
+    posts.length > 0
+      ? await db.content.findMany({
+          where: {
+            accountId: master.accountId,
+            platform: "instagram",
+          },
+          select: {
+            id: true,
+            contentType: true,
+            mediaProductType: true,
+            snapshots: {
+              orderBy: { capturedAt: "desc" },
+              take: 3,
+              select: { views: true },
+            },
+          },
+        })
+      : [];
+
   return posts.map((post) => {
+    const latestSnap = post.snapshots[0] ?? null;
     const snap =
       post.snapshots.find((s) => s.views !== null || s.reach !== null) ??
-      post.snapshots[0] ??
-      null;
+      latestSnap;
+    const targetFormat = normalizeCanonicalFormat(
+      post.mediaProductType,
+      post.contentType
+    );
+    const leaveOneOutPeerViews = peerContents
+      .filter(
+        (peer) =>
+          peer.id !== post.id &&
+          normalizeCanonicalFormat(peer.mediaProductType, peer.contentType) ===
+            targetFormat
+      )
+      .map((peer) => peer.snapshots.find((s) => s.views !== null)?.views ?? null);
+    const baseline = computeMedianBaseline(leaveOneOutPeerViews, 3);
+
     return {
       contentId: post.id,
       platform: post.platform,
@@ -1300,6 +1352,10 @@ export async function getLinkedPostsForMasterContent(
       likes: snap?.likes ?? null,
       comments: snap?.comments ?? null,
       engagementRateByReach: computeEngagementRateByReach(snap),
+      saveRateByReach: computeSaveRateByReach(snap),
+      shareRateByReach: computeShareRateByReach(snap),
+      snapshotStatus: latestSnap?.status ?? null,
+      baselineMedianViews: baseline.median,
       leadCount: post._count.leads,
     };
   });

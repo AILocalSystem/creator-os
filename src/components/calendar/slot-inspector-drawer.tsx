@@ -180,6 +180,20 @@ function SlotInspectorDrawerBody({
               <CalendarDisplayStateBadge displayState={item.displayState} />
               <ReviewStatusBadge reviewStatus={item.reviewStatus} />
               <SourceKindBadge sourceKind={item.sourceKind} />
+              {item.sourceContext?.experiment && (
+                <Badge
+                  variant="outline"
+                  className="border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                >
+                  Experiment
+                </Badge>
+              )}
+              {item.linkedPublishedPostCount > 0 && (
+                <Badge variant="outline" className="font-mono">
+                  {item.linkedPublishedPostCount} Published Post
+                  {item.linkedPublishedPostCount === 1 ? "" : "s"}
+                </Badge>
+              )}
             </div>
             <h2 className="text-lg font-semibold leading-snug">{item.title}</h2>
           </div>
@@ -214,7 +228,7 @@ function SlotInspectorDrawerBody({
           )}
           {item.contentPillar && (
             <div className="flex items-center justify-between gap-2">
-              <span className="text-muted-foreground">Content Pillar</span>
+              <span className="text-muted-foreground">Main Topic</span>
               <Badge variant="outline">{item.contentPillar}</Badge>
             </div>
           )}
@@ -256,6 +270,33 @@ function SlotInspectorDrawerBody({
                 </p>
               </div>
             )}
+          </div>
+        )}
+
+        {item.sourceContext?.experiment && (
+          <div className="rounded-lg border border-amber-300/70 bg-amber-50/50 p-3 text-xs flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/25">
+            <span className="font-medium text-foreground">
+              Preserved Experiment Hypothesis
+            </span>
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                What to test
+              </span>
+              <p className="text-foreground leading-relaxed">
+                {item.sourceContext.experiment.whatToChangeOrTest}
+              </p>
+            </div>
+            <div className="flex flex-col gap-1">
+              <span className="text-[11px] font-medium text-muted-foreground">
+                What to observe
+              </span>
+              <p className="text-foreground leading-relaxed">
+                {item.sourceContext.experiment.whatToObserve}
+              </p>
+            </div>
+            <p className="text-[11px] text-muted-foreground leading-relaxed">
+              {item.sourceContext.experiment.disclaimer}
+            </p>
           </div>
         )}
 

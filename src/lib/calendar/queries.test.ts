@@ -191,7 +191,185 @@ test("calendar queries bucket IST midnight boundaries, separate overdue vs upcom
     });
     assert.equal(crossAccountFilter.items.length, 0);
     assert.equal(crossAccountFilter.upcomingPlanned.length, 0);
+    assert.equal(crossAccountFilter.planningInsights.activeItemCount, 0);
   } finally {
+    await db.masterContent.deleteMany({
+      where: { accountId: { in: [fixtureA.account.id, fixtureB.account.id] } },
+    });
+    await fixtureA.cleanup();
+    await fixtureB.cleanup();
+  }
+});
+
+test("calendar planning insights aggregate topics, formats, active experiments, linked posts, and gentle imbalance warnings", async () => {
+  const fixtureA = await createFixture();
+  const fixtureB = await createFixture();
+  try {
+    const now = new Date("2026-12-15T10:00:00.000Z");
+
+    // 4 planned talking-head reels in same topic "n8n" (100% topic & format concentration)
+    const createdPlannedIds: string[] = [];
+    for (let i = 0; i < 4; i++) {
+      const created = await db.masterContent.create({
+        data: {
+          accountId: fixtureA.account.id,
+          title: `n8n Reel ${i + 1}`,
+          format: "talking_head_reel",
+          contentPillar: "n8n",
+          sourceKind: i === 0 ? "recommendation" : "manual",
+          status: i === 0 ? "scheduled" : "scripted",
+          reviewStatus: i === 0 ? "approved" : "in_review",
+          reviewedAt: i === 0 ? new Date("2026-12-14T10:00:00.000Z") : null,
+          plannedFor: new Date(`2026-12-${18 + i}T13:30:00.000Z`),
+          plannedTimezone: "Asia/Kolkata",
+          sourceContextJson:
+            i === 0
+              ? JSON.stringify({
+                  topic: "n8n Reel 1",
+                  sourceDemandKeys: ["text:n8n"],
+                  evidence: [],
+                  experiment: {
+                    whatToChangeOrTest: "Show error log first.",
+                    whatToObserve: "Save rate.",
+                    suggestedVideoStyle: null,
+                    supportingPostIds: [],
+                    disclaimer: "Not guaranteed.",
+                  },
+                })
+              : null,
+        },
+      });
+      createdPlannedIds.push(created.id);
+    }
+
+    // 3 unassigned-topic active drafts (triggers missing_main_topic warning)
+    for (let i = 0; i < 3; i++) {
+      await db.masterContent.create({
+        data: {
+          accountId: fixtureA.account.id,
+          title: `Unassigned Draft ${i + 1}`,
+          format: "carousel",
+          contentPillar: null,
+          status: "idea",
+          reviewStatus: "not_started",
+        },
+      });
+    }
+
+    // 1 rejected item (must be excluded from all insights counts)
+    await db.masterContent.create({
+      data: {
+        accountId: fixtureA.account.id,
+        title: "Rejected Experiment",
+        contentPillar: "Rejected Topic",
+        status: "rejected",
+        sourceContextJson: JSON.stringify({
+          topic: "Rejected Experiment",
+          sourceDemandKeys: [],
+          evidence: [],
+          experiment: {
+            whatToChangeOrTest: "Should not appear.",
+            whatToObserve: "None.",
+            suggestedVideoStyle: null,
+            supportingPostIds: [],
+            disclaimer: "Not guaranteed.",
+          },
+        }),
+      },
+    });
+
+    // 1 linked IG post + 1 unlinked non-standalone IG post + 1 standalone IG post (not counted in unlinked)
+    await db.content.create({
+      data: {
+        accountId: fixtureA.account.id,
+        platform: "instagram",
+        platformContentId: `cal-linked-${fixtureA.account.id}`,
+        contentType: "reel",
+        masterContentId: createdPlannedIds[0],
+        isStandalone: false,
+      },
+    });
+    await db.content.create({
+      data: {
+        accountId: fixtureA.account.id,
+        platform: "instagram",
+        platformContentId: `cal-unlinked-${fixtureA.account.id}`,
+        contentType: "reel",
+        masterContentId: null,
+        isStandalone: false,
+      },
+    });
+    await db.content.create({
+      data: {
+        accountId: fixtureA.account.id,
+        platform: "instagram",
+        platformContentId: `cal-standalone-${fixtureA.account.id}`,
+        contentType: "reel",
+        masterContentId: null,
+        isStandalone: true,
+      },
+    });
+
+    // Account B post must not leak into unlinkedPublishedPostsCount
+    await db.content.create({
+      data: {
+        accountId: fixtureB.account.id,
+        platform: "instagram",
+        platformContentId: `cal-other-${fixtureB.account.id}`,
+        contentType: "reel",
+        masterContentId: null,
+        isStandalone: false,
+      },
+    });
+
+    const workspace = await getCalendarWorkspaceData(
+      [
+        {
+          id: fixtureA.account.id,
+          platform: fixtureA.account.platform,
+          username: fixtureA.account.username,
+          displayName: fixtureA.account.displayName,
+        },
+      ],
+      { view: "month", anchorDate: "2026-12-15", now }
+    );
+
+    const insights = workspace.planningInsights;
+    assert.equal(insights.activeItemCount, 7);
+    assert.equal(insights.recommendationBackedCount, 1);
+    assert.equal(insights.manualCount, 6);
+    assert.equal(insights.unassignedTopicCount, 3);
+    assert.equal(insights.mainTopicDistribution[0]?.mainTopic, "n8n");
+    assert.equal(insights.mainTopicDistribution[0]?.plannedCount, 4);
+    assert.equal(insights.mainTopicDistribution[0]?.shareOfPlannedPct, 100);
+    assert.equal(insights.formatDistribution[0]?.format, "talking_head_reel");
+    assert.equal(insights.formatDistribution[0]?.plannedCount, 4);
+    assert.equal(insights.activeExperiments.length, 1);
+    assert.equal(insights.activeExperiments[0]?.masterContentId, createdPlannedIds[0]);
+    assert.equal(insights.activeExperiments[0]?.linkedPostCount, 1);
+    assert.equal(
+      workspace.items.find((i) => i.id === createdPlannedIds[0])?.linkedPublishedPostCount,
+      1
+    );
+    assert.deepEqual(insights.plannedVsPublished, {
+      activeCount: 7,
+      plannedCount: 4,
+      approvedScheduledCount: 1,
+      publishedOrLinkedDraftsCount: 1,
+      linkedPublishedPostsCount: 1,
+      unlinkedPublishedPostsCount: 2, // fixtureA.content + cal-unlinked
+    });
+    assert.deepEqual(
+      insights.imbalanceWarnings.map((w) => w.kind).sort(),
+      ["format_concentration", "missing_main_topic", "topic_concentration"]
+    );
+  } finally {
+    await db.content.deleteMany({
+      where: {
+        accountId: { in: [fixtureA.account.id, fixtureB.account.id] },
+        id: { notIn: [fixtureA.content.id, fixtureB.content.id] },
+      },
+    });
     await db.masterContent.deleteMany({
       where: { accountId: { in: [fixtureA.account.id, fixtureB.account.id] } },
     });

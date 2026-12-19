@@ -240,6 +240,9 @@ test("getAnalyticsWorkspaceData isolates accounts, separates views/post-reach/ac
     assert.equal(studioPosts.length, 1);
     assert.equal(studioPosts[0].views, 5000);
     assert.equal(studioPosts[0].leadCount, 1);
+    // Detail and linked summary both compute leave-one-out canonical REEL baseline (1000,1200,1400,1600 -> 1300)
+    assert.equal(detail!.latestMetrics.baselineMedianViews, 1300);
+    assert.equal(studioPosts[0].baselineMedianViews, detail!.latestMetrics.baselineMedianViews);
 
     // Cleanup extra rows
     await db.accountAnalyticsPeriodSnapshot.deleteMany({ where: { accountId: fixtureA.account.id } });

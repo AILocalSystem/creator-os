@@ -7,6 +7,7 @@ import {
   ScriptedStudioProvider,
   makeScriptedCaptionResponse,
 } from "@/test-utils/scripted-studio-provider";
+import { loadStudioAccountLearningContext } from "./account-learning-context";
 import {
   createManualContentDraft,
   createRecommendationIdeaDraft,
@@ -558,6 +559,358 @@ test("planner format stays preserved during brief/full-script generation and arc
     }
   } finally {
     await cleanupAccountMasterContent(fixture.account.id);
+    await fixture.cleanup();
+  }
+});
+
+test("account learning context stays strictly verified-only, respects opt-in flag across full/section/caption regen, and preserves approval invalidation", async () => {
+  const fixture = await createFixture();
+  const otherFixture = await createFixture();
+  try {
+    // 1) Missing account returns safe empty context
+    const missingCtx = await loadStudioAccountLearningContext("nonexistent-account-id");
+    assert.equal(missingCtx.verifiedPostCount, 0);
+    assert.equal(missingCtx.hasEnoughHistory, false);
+    assert.deepEqual(missingCtx.summaryLines, []);
+
+    // 2) Create 3 verified MasterContent-linked Reels for fixture.account + 1 unverified staged-AI post + 1 other-account verified post
+    const masterLinked = await db.masterContent.create({
+      data: {
+        accountId: fixture.account.id,
+        title: "n8n Webhook Master",
+        contentPillar: "n8n Workflows",
+        status: "published",
+        reviewStatus: "approved",
+        reviewedAt: new Date("2026-12-01T10:00:00.000Z"),
+      },
+    });
+
+    for (let i = 0; i < 3; i++) {
+      const content = await db.content.create({
+        data: {
+          accountId: fixture.account.id,
+          platform: "instagram",
+          platformContentId: `learn-verified-${i}-${fixture.account.id}`,
+          contentType: "reel",
+          mediaProductType: "REELS",
+          publishedAt: new Date(`2026-12-0${i + 1}T10:00:00.000Z`),
+          masterContentId: masterLinked.id,
+        },
+      });
+      await db.analyticsSnapshot.create({
+        data: {
+          contentId: content.id,
+          snapshotDateKey: "2026-12-10",
+          status: "ok",
+          views: 1000 + i * 200,
+          reach: 800 + i * 100,
+          saves: 20 + i * 5,
+          likes: 50,
+          comments: 10,
+          shares: 5,
+        },
+      });
+      await db.contentClassification.create({
+        data: {
+          contentId: content.id,
+          accountId: fixture.account.id,
+          classificationSource: "manual",
+          manuallyVerified: true,
+          hookPattern: "question",
+          ctaType: "keyword_comment",
+          pillar: "n8n Workflows",
+        },
+      });
+    }
+
+    // Unverified staged-AI post must be excluded completely
+    const unverifiedPost = await db.content.create({
+      data: {
+        accountId: fixture.account.id,
+        platform: "instagram",
+        platformContentId: `learn-unverified-${fixture.account.id}`,
+        contentType: "reel",
+        mediaProductType: "REELS",
+        publishedAt: new Date("2026-12-05T10:00:00.000Z"),
+      },
+    });
+    await db.contentClassification.create({
+      data: {
+        contentId: unverifiedPost.id,
+        accountId: fixture.account.id,
+        classificationSource: "ai_inferred",
+        manuallyVerified: false,
+        pillar: "Unverified Secret Pillar",
+        aiSuggestionJson: JSON.stringify({
+          pillar: "Unverified Secret Pillar",
+          editorialFormat: "demo_walkthrough",
+          language: "english",
+        }),
+      },
+    });
+
+    // Other account verified post must NEVER leak
+    const otherMaster = await db.masterContent.create({
+      data: {
+        accountId: otherFixture.account.id,
+        title: "Other Account Post",
+        contentPillar: "Other Secret Topic",
+        status: "published",
+      },
+    });
+    const otherPost = await db.content.create({
+      data: {
+        accountId: otherFixture.account.id,
+        platform: "instagram",
+        platformContentId: `learn-other-${otherFixture.account.id}`,
+        contentType: "reel",
+        publishedAt: new Date("2026-12-06T10:00:00.000Z"),
+        masterContentId: otherMaster.id,
+      },
+    });
+    await db.analyticsSnapshot.create({
+      data: {
+        contentId: otherPost.id,
+        snapshotDateKey: "2026-12-10",
+        status: "ok",
+        views: 99999,
+        reach: 50000,
+      },
+    });
+
+    const ctx = await loadStudioAccountLearningContext(fixture.account.id, {
+      pillar: "n8n Workflows",
+      topic: "Webhook retries",
+    });
+    assert.equal(ctx.accountId, fixture.account.id);
+    assert.equal(ctx.verifiedPostCount, 3);
+    assert.equal(ctx.hasEnoughHistory, true);
+    assert.deepEqual(
+      ctx.topVerifiedTopics.map((t) => t.label),
+      ["n8n Workflows"]
+    );
+    assert.equal(
+      ctx.topVerifiedTopics.some((t) => t.label.includes("Unverified") || t.label.includes("Other")),
+      false
+    );
+    assert.ok(ctx.limitationsNote.toLowerCase().includes("spoken language"));
+    assert.ok(ctx.summaryLines.length >= 1);
+
+    // Also verify video style + spoken language limitation note when verified rows lack editorialFormat & language
+    const noStyleFixture = await createFixture();
+    try {
+      await db.contentClassification.create({
+        data: {
+          contentId: noStyleFixture.content.id,
+          accountId: noStyleFixture.account.id,
+          classificationSource: "manual",
+          manuallyVerified: true,
+          pillar: "Voice AI",
+          editorialFormat: null,
+          language: null,
+        },
+      });
+      const noStyleCtx = await loadStudioAccountLearningContext(noStyleFixture.account.id);
+      assert.equal(noStyleCtx.verifiedPostCount, 1);
+      assert.equal(noStyleCtx.hasEnoughHistory, false);
+      assert.ok(noStyleCtx.limitationsNote.toLowerCase().includes("video style"));
+      assert.ok(noStyleCtx.limitationsNote.toLowerCase().includes("spoken language"));
+    } finally {
+      await db.contentClassification.deleteMany({
+        where: { accountId: noStyleFixture.account.id },
+      });
+      await noStyleFixture.cleanup();
+    }
+
+    // 3) Opt-in OFF by default: no <verified_account_learnings> in prompt, usedAccountLearning=false
+    const draft = await createManualContentDraft(
+      fixture.account.id,
+      {},
+      "Webhook Retries Guide",
+      "n8n Workflows"
+    );
+    const provider = new ScriptedStudioProvider({
+      fullResponses: [validFullAiOutput("NoLearn"), validFullAiOutput("WithLearn")],
+      sectionResponses: [
+        {
+          key: "hook",
+          text: "Hook using verified learnings.",
+          estimatedSec: 5,
+          deliveryNotes: null,
+        },
+      ],
+      captionResponses: [
+        makeScriptedCaptionResponse({ caption: "Caption using verified learnings." }),
+      ],
+    });
+
+    const genOff = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider
+    );
+    assert.equal(genOff.ok, true);
+    if (!genOff.ok) return;
+    assert.equal(
+      provider.fullCalls[0].userMessage.includes("<verified_account_learnings>"),
+      false
+    );
+    assert.equal(genOff.item.generationMeta?.usedAccountLearning, false);
+
+    // 4) Opt-in ON via options persists includeAccountLearning on brief & injects learnings
+    const genOn = await generateFullScriptForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider,
+      undefined,
+      { includeAccountLearning: true }
+    );
+    assert.equal(genOn.ok, true);
+    if (!genOn.ok) return;
+    assert.equal(genOn.item.brief.includeAccountLearning, true);
+    assert.equal(genOn.item.generationMeta?.usedAccountLearning, true);
+    assert.ok(provider.fullCalls[1].userMessage.includes("<verified_account_learnings>"));
+    assert.ok(provider.fullCalls[1].userMessage.includes("n8n Workflows"));
+    assert.equal(
+      provider.fullCalls[1].userMessage.includes("Unverified Secret Pillar"),
+      false
+    );
+
+    // Approve draft, then verify section & caption regen honor persisted includeAccountLearning AND invalidate approval
+    const approved = await updateMasterContentReviewStatus(
+      draft.id,
+      [fixture.account.id],
+      "approve"
+    );
+    assert.equal(approved.ok, true);
+    assert.equal(approved.ok && approved.item.reviewStatus, "approved");
+
+    const sectionRes = await regenerateScriptSectionForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      { sectionKey: "hook" },
+      provider
+    );
+    assert.equal(sectionRes.ok, true);
+    if (!sectionRes.ok) return;
+    assert.ok(provider.sectionCalls[0].userMessage.includes("<verified_account_learnings>"));
+    assert.equal(sectionRes.item.generationMeta?.usedAccountLearning, true);
+    assert.equal(sectionRes.item.reviewStatus, "in_review");
+    assert.equal(sectionRes.item.status, "scripted");
+
+    // Explicit opt-out on caption regen skips <verified_account_learnings>
+    const captionRes = await regenerateCaptionForMasterContent(
+      draft.id,
+      [fixture.account.id],
+      provider,
+      { includeAccountLearning: false }
+    );
+    assert.equal(captionRes.ok, true);
+    if (!captionRes.ok) return;
+    assert.equal(
+      provider.captionCalls[0].userMessage.includes("<verified_account_learnings>"),
+      false
+    );
+    assert.equal(captionRes.item.generationMeta?.usedAccountLearning, false);
+  } finally {
+    await db.contentClassification.deleteMany({
+      where: { accountId: { in: [fixture.account.id, otherFixture.account.id] } },
+    });
+    await db.analyticsSnapshot.deleteMany({
+      where: { content: { accountId: { in: [fixture.account.id, otherFixture.account.id] } } },
+    });
+    await db.content.deleteMany({
+      where: {
+        accountId: { in: [fixture.account.id, otherFixture.account.id] },
+        id: { notIn: [fixture.content.id, otherFixture.content.id] },
+      },
+    });
+    await cleanupAccountMasterContent(fixture.account.id);
+    await cleanupAccountMasterContent(otherFixture.account.id);
+    await fixture.cleanup();
+    await otherFixture.cleanup();
+  }
+});
+
+test("loadStudioAccountLearningContext excludes 1-comment mentions and marks fallback demands isTopicMatch=false", async () => {
+  const fixture = await createFixture();
+  const extraMemberIds: string[] = [];
+  try {
+    // 1-comment topic: must NOT be treated as recurring demand
+    const singleInter = await fixture.createInteraction("Can you cover single comment topic?");
+    await db.commentAnalysis.create({
+      data: {
+        interactionId: singleInter.id,
+        primaryCategory: "TUTORIAL_REQUEST",
+        topic: "OneOff Niche Topic",
+        sentiment: "neutral",
+        businessSignal: false,
+        contentSignal: true,
+        inputHash: `oneoff-${fixture.tag}`,
+      },
+    });
+
+    // 2-comment recurring demand unrelated to query topic "Calendar Batching"
+    for (let i = 0; i < 2; i += 1) {
+      const m = await db.audienceMember.create({
+        data: {
+          platform: "instagram",
+          platformUserId: `rec-u-${i}-${fixture.tag}`,
+          username: `recuser${i}`,
+        },
+      });
+      extraMemberIds.push(m.id);
+      const inter = await db.interaction.create({
+        data: {
+          platform: "instagram",
+          accountId: fixture.account.id,
+          contentId: fixture.content.id,
+          audienceMemberId: m.id,
+          externalId: `rec-ext-${i}-${fixture.tag}`,
+          text: "How do I deploy WhatsApp webhooks?",
+          interactionType: "comment",
+          publishedAt: new Date(),
+        },
+      });
+      await db.commentAnalysis.create({
+        data: {
+          interactionId: inter.id,
+          primaryCategory: "TUTORIAL_REQUEST",
+          topic: "WhatsApp Webhooks",
+          sentiment: "neutral",
+          businessSignal: true,
+          contentSignal: true,
+          leadIntent: "WORKFLOW_SETUP",
+          inputHash: `rec-${i}-${fixture.tag}`,
+        },
+      });
+    }
+
+    const ctx = await loadStudioAccountLearningContext(fixture.account.id, {
+      pillar: "Calendar Batching",
+      topic: "Editorial Planning",
+    });
+
+    assert.equal(
+      ctx.relevantDemands.some((d) => d.label.toLowerCase().includes("oneoff")),
+      false,
+      "1-comment mention must be excluded from recurring demands"
+    );
+    const whatsapp = ctx.relevantDemands.find((d) =>
+      d.label.toLowerCase().includes("whatsapp")
+    );
+    assert.ok(whatsapp, "2-comment demand should be surfaced as broader recurring demand");
+    assert.equal(whatsapp?.isTopicMatch, false);
+  } finally {
+    await db.commentAnalysis.deleteMany({
+      where: { interaction: { accountId: fixture.account.id } },
+    });
+    await db.interaction.deleteMany({
+      where: { accountId: fixture.account.id },
+    });
+    if (extraMemberIds.length > 0) {
+      await db.audienceMember.deleteMany({ where: { id: { in: extraMemberIds } } });
+    }
     await fixture.cleanup();
   }
 });

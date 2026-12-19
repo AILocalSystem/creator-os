@@ -8,6 +8,10 @@ import {
   ArrowLeft,
   CalendarDays,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  FlaskConical,
+  Link2,
   Plus,
   ShieldAlert,
 } from "lucide-react";
@@ -34,6 +38,7 @@ import type {
   CalendarWorkspaceData,
   CalendarWorkspaceItem,
 } from "@/lib/calendar/queries";
+import { PLANNER_FORMAT_LABELS } from "@/lib/studio/constants";
 import type { StudioContentItem } from "@/lib/studio/schema";
 
 export function CalendarWorkspace({
@@ -55,6 +60,7 @@ export function CalendarWorkspace({
   const [isQuickIdeaOpen, setIsQuickIdeaOpen] = useState(false);
   const [quickIdeaDateKey, setQuickIdeaDateKey] = useState<string | null>(null);
 
+  const [showInsightsPanel, setShowInsightsPanel] = useState(true);
   const [statusNotice, setStatusNotice] = useState<{
     tone: "success" | "warning";
     message: string;
@@ -266,7 +272,7 @@ export function CalendarWorkspace({
           <ShieldAlert className="size-4 shrink-0 text-foreground" />
           <span>
             <strong className="font-medium text-foreground">Editorial Planning Only:</strong>{" "}
-            Assigning planned dates or approving scripts never auto-publishes to Instagram in Phase 4.
+            Assigning planned dates or approving scripts never auto-publishes to Instagram automatically.
           </span>
         </div>
         {initialData.overduePlanned.length > 0 && (
@@ -282,6 +288,226 @@ export function CalendarWorkspace({
           </Button>
         )}
       </div>
+
+      {scopedAccounts.length > 0 && initialData.planningInsights && (
+        <Card size="sm" className="min-w-0">
+          <CardHeader className="gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <CardTitle className="text-sm">Planning Mix &amp; Active Experiments</CardTitle>
+                <Badge variant="outline" className="text-[10px] font-mono">
+                  {initialData.planningInsights.plannedVsPublished.plannedCount} planned
+                </Badge>
+                {initialData.planningInsights.activeExperiments.length > 0 && (
+                  <Badge variant="secondary" className="text-[10px] gap-1">
+                    <FlaskConical className="size-3" />
+                    {initialData.planningInsights.activeExperiments.length} experiment
+                    {initialData.planningInsights.activeExperiments.length === 1 ? "" : "s"}
+                  </Badge>
+                )}
+              </div>
+              <Button
+                type="button"
+                size="xs"
+                variant="ghost"
+                aria-expanded={showInsightsPanel}
+                onClick={() => setShowInsightsPanel((prev) => !prev)}
+              >
+                {showInsightsPanel ? (
+                  <>
+                    <ChevronUp className="size-3.5" />
+                    Collapse
+                  </>
+                ) : (
+                  <>
+                    <ChevronDown className="size-3.5" />
+                    Expand
+                  </>
+                )}
+              </Button>
+            </div>
+          </CardHeader>
+
+          {showInsightsPanel && (
+            <CardContent className="flex flex-col gap-3 min-w-0">
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                {/* Planned vs Published */}
+                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Planned vs. Published
+                  </span>
+                  <div className="grid grid-cols-3 gap-2 text-xs">
+                    <div className="min-w-0">
+                      <div className="font-mono text-base font-semibold tabular-nums">
+                        {initialData.planningInsights.plannedVsPublished.plannedCount}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground">Planned</div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-mono text-base font-semibold tabular-nums">
+                        {initialData.planningInsights.plannedVsPublished.approvedScheduledCount}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground leading-tight">
+                        Approved &amp; scheduled
+                      </div>
+                    </div>
+                    <div className="min-w-0">
+                      <div className="font-mono text-base font-semibold tabular-nums">
+                        {initialData.planningInsights.plannedVsPublished.linkedPublishedPostsCount}
+                      </div>
+                      <div className="text-[11px] text-muted-foreground leading-tight">
+                        Posts linked
+                      </div>
+                    </div>
+                  </div>
+                  {initialData.planningInsights.plannedVsPublished.unlinkedPublishedPostsCount > 0 && (
+                    <Link
+                      href="/analytics?tab=reconcile"
+                      className="inline-flex items-center gap-1 text-[11px] font-medium text-foreground underline underline-offset-2 hover:text-muted-foreground w-fit"
+                    >
+                      <Link2 className="size-3 shrink-0" />
+                      {initialData.planningInsights.plannedVsPublished.unlinkedPublishedPostsCount}{" "}
+                      unlinked published post
+                      {initialData.planningInsights.plannedVsPublished.unlinkedPublishedPostsCount === 1
+                        ? ""
+                        : "s"}{" "}
+                      →
+                    </Link>
+                  )}
+                </div>
+
+                {/* Source & Experiments */}
+                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5">
+                    <span className="text-[11px] font-medium text-muted-foreground">
+                      Source &amp; Experiments
+                    </span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      <Badge variant="secondary" className="h-4 px-1.5 text-[10px]">
+                        {initialData.planningInsights.recommendationBackedCount} from Ideas
+                      </Badge>
+                      <Badge variant="outline" className="h-4 px-1.5 text-[10px]">
+                        {initialData.planningInsights.manualCount} manual
+                      </Badge>
+                    </div>
+                  </div>
+
+                  {initialData.planningInsights.activeExperiments.length === 0 ? (
+                    <p className="text-[11px] text-muted-foreground leading-relaxed">
+                      No active experiments in this scope yet. Save an idea with an experiment hypothesis to track it here.
+                    </p>
+                  ) : (
+                    <div className="flex flex-col gap-1.5 max-h-36 overflow-y-auto pr-0.5">
+                      {initialData.planningInsights.activeExperiments.map((exp) => (
+                        <button
+                          key={exp.masterContentId}
+                          type="button"
+                          onClick={() => setSelectedItemId(exp.masterContentId)}
+                          className="rounded-md border bg-background/80 p-2 text-left flex flex-col gap-1 hover:bg-muted/50 transition-colors cursor-pointer min-w-0"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-1">
+                            <span className="text-[11px] font-medium text-foreground line-clamp-1 break-words">
+                              {exp.whatToChangeOrTest}
+                            </span>
+                            {exp.linkedPostCount > 0 && (
+                              <Badge
+                                variant="outline"
+                                className="h-4 px-1.5 text-[10px] font-mono shrink-0"
+                              >
+                                {exp.linkedPostCount} post{exp.linkedPostCount === 1 ? "" : "s"}
+                              </Badge>
+                            )}
+                          </div>
+                          <span className="text-[10px] font-mono text-muted-foreground">
+                            {exp.plannedDisplayIst ?? "Unscheduled"}
+                          </span>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                {/* Main Topic & Format Mix */}
+                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                  <span className="text-[11px] font-medium text-muted-foreground">
+                    Main Topic &amp; Format Mix
+                  </span>
+                  <div className="flex flex-col gap-1.5">
+                    <div className="flex flex-wrap gap-1">
+                      {initialData.planningInsights.mainTopicDistribution.length === 0 ? (
+                        <span className="text-[11px] text-muted-foreground">
+                          No main topics assigned yet.
+                        </span>
+                      ) : (
+                        initialData.planningInsights.mainTopicDistribution.map((slice) => (
+                          <Badge
+                            key={slice.mainTopic}
+                            variant="outline"
+                            className="h-auto py-0.5 px-1.5 text-[10px] font-normal whitespace-normal text-left"
+                          >
+                            {slice.mainTopic} · {slice.plannedCount > 0 ? slice.plannedCount : slice.totalCount}
+                            {slice.plannedCount > 0 && slice.shareOfPlannedPct !== null
+                              ? ` (${slice.shareOfPlannedPct}%)`
+                              : ""}
+                          </Badge>
+                        ))
+                      )}
+                      {initialData.planningInsights.unassignedTopicCount > 0 && (
+                        <Badge
+                          variant="outline"
+                          className="h-auto py-0.5 px-1.5 text-[10px] font-normal border-dashed text-muted-foreground"
+                        >
+                          No topic · {initialData.planningInsights.unassignedTopicCount}
+                        </Badge>
+                      )}
+                    </div>
+
+                    {initialData.planningInsights.formatDistribution.length > 0 && (
+                      <div className="flex flex-wrap gap-1 pt-1 border-t">
+                        {initialData.planningInsights.formatDistribution.map((slice) => (
+                          <Badge
+                            key={slice.format}
+                            variant="secondary"
+                            className="h-auto py-0.5 px-1.5 text-[10px] font-normal whitespace-normal text-left"
+                          >
+                            {PLANNER_FORMAT_LABELS[slice.format] ?? slice.label} ·{" "}
+                            {slice.plannedCount > 0 ? slice.plannedCount : slice.totalCount}
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              {initialData.planningInsights.imbalanceWarnings.length > 0 && (
+                <div
+                  role="note"
+                  className="rounded-lg border border-amber-300/80 bg-amber-50/60 p-3 text-xs text-amber-950 flex flex-col gap-1.5 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-medium flex items-center gap-1.5">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      Planning Balance Notes
+                    </span>
+                    <span className="text-[11px] opacity-80">
+                      Advisory — never blocks scheduling or forces a mix
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    {initialData.planningInsights.imbalanceWarnings.map((warning) => (
+                      <p key={warning.id} className="text-[11px] leading-relaxed">
+                        <strong className="font-medium">{warning.headline}:</strong>{" "}
+                        {warning.detail}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       {statusNotice && (
         <div

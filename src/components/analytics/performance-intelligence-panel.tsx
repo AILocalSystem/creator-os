@@ -296,8 +296,8 @@ function ConfidenceTierBadge({
   if (tier === "low") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 font-normal max-w-full whitespace-normal text-left h-auto"
+        variant="warning"
+        className="font-normal max-w-full whitespace-normal text-left h-auto"
         title={SAMPLE_CONFIDENCE_LABELS[tier]}
       >
         {label}
@@ -318,7 +318,7 @@ function ConfidenceTierBadge({
   return (
     <Badge
       variant="outline"
-      className="border-foreground/30 bg-background text-foreground font-medium max-w-full whitespace-normal text-left h-auto"
+      className="border-primary/30 bg-card text-foreground font-medium max-w-full whitespace-normal text-left h-auto"
       title={SAMPLE_CONFIDENCE_LABELS[tier]}
     >
       {label}
@@ -364,8 +364,8 @@ function PeerDeltaPill({
   if (comparison.direction === "above") {
     return (
       <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+        variant="success"
+        className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
       >
         {text}
       </Badge>
@@ -374,8 +374,8 @@ function PeerDeltaPill({
   if (comparison.direction === "below") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
+        variant="warning"
+        className="font-mono text-[11px] max-w-full whitespace-normal text-left h-auto"
       >
         {text}
       </Badge>
@@ -417,8 +417,8 @@ function ClassificationStatusBadge({
   if (source === "manual") {
     return (
       <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 max-w-full whitespace-normal text-left h-auto"
+        variant="success"
+        className="max-w-full whitespace-normal text-left h-auto"
       >
         Confirmed
       </Badge>
@@ -427,8 +427,8 @@ function ClassificationStatusBadge({
   if (source === "staged_ai") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 max-w-full whitespace-normal text-left h-auto"
+        variant="warning"
+        className="max-w-full whitespace-normal text-left h-auto"
       >
         AI Suggestion Ready
       </Badge>
@@ -437,8 +437,8 @@ function ClassificationStatusBadge({
   if (source === "unverified_ai") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 max-w-full whitespace-normal text-left h-auto"
+        variant="warning"
+        className="max-w-full whitespace-normal text-left h-auto"
       >
         AI Suggestion (Unconfirmed)
       </Badge>
@@ -598,7 +598,7 @@ function DimensionStatTile({
   neutralTag?: string;
 }) {
   return (
-    <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0 flex flex-col gap-0.5">
+    <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0 flex flex-col gap-0.5">
       <div className="text-[11px] text-muted-foreground leading-snug break-words">
         {label}
       </div>
@@ -606,7 +606,7 @@ function DimensionStatTile({
         {value}
       </div>
       {neutralTag && (
-        <span className="inline-flex w-fit rounded border px-1.5 py-0.5 text-[10px] text-muted-foreground bg-background">
+        <span className="inline-flex w-fit rounded border border-border px-1.5 py-0.5 text-[10px] text-muted-foreground bg-card">
           {neutralTag}
         </span>
       )}
@@ -814,16 +814,10 @@ export function PerformanceIntelligencePanel({
                   <Badge variant="outline" className="font-mono">
                     Confirmed: {classificationCoverage.manualVerifiedCount}
                   </Badge>
-                  <Badge
-                    variant="outline"
-                    className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-                  >
+                  <Badge variant="warning" className="font-mono">
                     AI Ready for Review: {classificationCoverage.stagedAiCount}
                   </Badge>
-                  <Badge
-                    variant="outline"
-                    className="font-mono border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-                  >
+                  <Badge variant="warning" className="font-mono">
                     Unconfirmed AI: {classificationCoverage.unverifiedAiCount}
                   </Badge>
                   <Badge
@@ -837,7 +831,7 @@ export function PerformanceIntelligencePanel({
                 {/* Explicit verification & missing duration callout */}
                 <div
                   role="note"
-                  className="flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                  className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text"
                 >
                   <AlertTriangle className="size-4 shrink-0 mt-0.5" />
                   <div className="flex flex-col gap-1 min-w-0">
@@ -853,7 +847,7 @@ export function PerformanceIntelligencePanel({
                 </div>
 
                 {/* Account snapshot separation & global limitations */}
-                <div className="rounded-lg border bg-background px-3 py-2 text-xs text-muted-foreground flex flex-col gap-1.5">
+                <div className="rounded-lg border border-border bg-card px-3 py-2 text-xs text-muted-foreground flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-foreground font-medium">
                     <span>Whole-Account Totals &amp; Data Limitations</span>
                     <span className="font-mono text-[11px] text-muted-foreground">
@@ -1133,7 +1127,7 @@ export function PerformanceIntelligencePanel({
             per account &amp; format · Times in IST
           </span>
           {verifiedFilterOptions.pillars.length === 0 && (
-            <span className="text-amber-800 dark:text-amber-300">
+            <span className="text-warning-text">
               No confirmed topics in this window yet — AI suggestions appear
               here only after you confirm them.
             </span>
@@ -1193,12 +1187,12 @@ export function PerformanceIntelligencePanel({
               />
             </div>
 
-            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+            <p className="text-xs text-foreground/90 bg-surface-low rounded-md px-2.5 py-2 border-l-2 border-primary/40">
               {buildReachTakeaway(discovery)}
             </p>
 
             {/* Your Usual Reel Peer Baselines */}
-            <div className="rounded-lg border bg-muted/15 p-2.5 flex flex-col gap-2">
+            <div className="rounded-lg border border-border bg-surface-low/60 p-2.5 flex flex-col gap-2">
               <div className="text-[11px] font-medium text-foreground">
                 Your Usual Reel (Peer Benchmarks)
               </div>
@@ -1211,7 +1205,7 @@ export function PerformanceIntelligencePanel({
                   {accountPeerBaselines.map((baseline) => (
                     <div
                       key={`${baseline.accountId}-${baseline.canonicalFormat}`}
-                      className="rounded-md border bg-background p-2 text-[11px] flex flex-col gap-1.5"
+                      className="rounded-md border border-border bg-card p-2 text-[11px] flex flex-col gap-1.5"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <span className="font-medium text-foreground">
@@ -1324,7 +1318,7 @@ export function PerformanceIntelligencePanel({
               />
             </div>
 
-            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+            <p className="text-xs text-foreground/90 bg-surface-low rounded-md px-2.5 py-2 border-l-2 border-primary/40">
               {buildReactionsTakeaway(engagement)}
             </p>
 
@@ -1401,7 +1395,7 @@ export function PerformanceIntelligencePanel({
               />
             </div>
 
-            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+            <p className="text-xs text-foreground/90 bg-surface-low rounded-md px-2.5 py-2 border-l-2 border-primary/40">
               {buildResonanceTakeaway(resonance)}
             </p>
 
@@ -1465,7 +1459,7 @@ export function PerformanceIntelligencePanel({
               />
             </div>
 
-            <p className="text-xs text-foreground/90 bg-muted/25 rounded-md px-2.5 py-2 border-l-2 border-foreground/30">
+            <p className="text-xs text-foreground/90 bg-surface-low rounded-md px-2.5 py-2 border-l-2 border-primary/40">
               {buildEnquiriesTakeaway(business)}
             </p>
 
@@ -1973,7 +1967,7 @@ function FragmentRow({
 
       {isExpanded && (
         <TableRow className="hover:bg-transparent">
-          <TableCell colSpan={6} className="bg-muted/20 p-4 whitespace-normal">
+          <TableCell colSpan={6} className="bg-surface-low p-4 whitespace-normal">
             <PostFourDimensionalBreakdown post={post} />
           </TableCell>
         </TableRow>
@@ -2059,7 +2053,7 @@ function MobilePostIntelligenceCard({
       <CardContent className="flex flex-col gap-3">
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
           {/* Discovery */}
-          <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
+          <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Reach &amp; Views</span>
               <ConfidenceTierBadge
@@ -2113,7 +2107,7 @@ function MobilePostIntelligenceCard({
           </div>
 
           {/* Engagement */}
-          <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
+          <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Reactions</span>
               <ConfidenceTierBadge
@@ -2176,7 +2170,7 @@ function MobilePostIntelligenceCard({
           </div>
 
           {/* Resonance */}
-          <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
+          <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Valuable</span>
               <ConfidenceTierBadge
@@ -2235,7 +2229,7 @@ function MobilePostIntelligenceCard({
           </div>
 
           {/* Business */}
-          <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1.5 min-w-0">
+          <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1.5 min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-1">
               <span className="font-medium text-foreground">Enquiries</span>
               <ConfidenceTierBadge
@@ -2392,7 +2386,7 @@ function PostFourDimensionalBreakdown({
   return (
     <div className="flex flex-col gap-4 min-w-0">
       {/* Plain-language summary + Studio shortcut */}
-      <div className="rounded-lg border bg-background px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+      <div className="rounded-lg border border-border bg-card px-3 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
         <span className="text-foreground font-medium break-words">
           {buildPostPlainSummary(post)}
         </span>
@@ -2416,7 +2410,7 @@ function PostFourDimensionalBreakdown({
 
       {/* Top row: Snapshot Maturity & Age-Matched Discovery Subgroup */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 text-xs min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 text-xs min-w-0">
           <div className="font-medium text-foreground">
             Post Maturity &amp; Age-Matched Peer Comparison
           </div>
@@ -2485,14 +2479,14 @@ function PostFourDimensionalBreakdown({
           ) : null}
 
           {discovery.ageLimitationNote && (
-            <div className="rounded-md border border-amber-300/70 bg-amber-50/70 px-2.5 py-1.5 text-[11px] text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 break-words">
+            <div className="rounded-lg border border-warning-border bg-warning-surface px-2.5 py-1.5 text-[11px] text-warning-text break-words">
               {discovery.ageLimitationNote}
             </div>
           )}
         </div>
 
         {/* Verified Editorial Classification Metadata */}
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 text-xs min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 text-xs min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="font-medium text-foreground">
               Confirmed Tags &amp; Post Context
@@ -2590,7 +2584,7 @@ function PostFourDimensionalBreakdown({
       {/* 4D Metric Peer Comparisons */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {/* Discovery Breakdown */}
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
             Reach &amp; Views vs Same-Format Peers ({post.canonicalFormatLabel})
           </div>
@@ -2619,7 +2613,7 @@ function PostFourDimensionalBreakdown({
         </div>
 
         {/* Reactions Breakdown */}
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
             Reactions &amp; Comments vs Same-Format Peers
           </div>
@@ -2664,7 +2658,7 @@ function PostFourDimensionalBreakdown({
         </div>
 
         {/* Resonance Breakdown */}
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 min-w-0">
           <div className="text-xs font-medium text-foreground">
             What People Found Valuable vs Same-Format Peers
           </div>
@@ -2713,7 +2707,7 @@ function PostFourDimensionalBreakdown({
         </div>
 
         {/* Business Breakdown + Attributed Leads */}
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-2 min-w-0">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-2 min-w-0">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="text-xs font-medium text-foreground">
               Enquiries Linked to This Post
@@ -2740,7 +2734,7 @@ function PostFourDimensionalBreakdown({
               {business.leads.map((lead) => (
                 <div
                   key={lead.id}
-                  className="rounded-md border bg-muted/20 p-2 text-xs flex flex-col gap-1"
+                  className="rounded-md border border-border bg-surface-low p-2 text-xs flex flex-col gap-1"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="font-medium text-foreground">
@@ -2794,7 +2788,7 @@ function PostFourDimensionalBreakdown({
 
       {/* Explicit Post Limitations */}
       {post.limitations.length > 0 && (
-        <div className="rounded-lg border bg-background p-3 flex flex-col gap-1.5 text-xs">
+        <div className="rounded-lg border border-border bg-card p-3 flex flex-col gap-1.5 text-xs">
           <div className="font-medium text-foreground">
             Post Data &amp; Comparison Limitations ({post.limitations.length})
           </div>

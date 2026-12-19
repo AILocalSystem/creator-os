@@ -155,7 +155,7 @@ function renderRefreshOutcomeNotice(outcome: InsightsSyncOutcome) {
     const updated = outcome.snapshotsUpdated ?? 0;
     const unchanged = outcome.snapshotsSkippedUnchanged ?? 0;
     return (
-      <div className="flex items-start gap-2 rounded-lg border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+      <div className="flex items-start gap-2 rounded-lg border border-success-border bg-success-surface px-3 py-2 text-xs text-success-text">
         <CheckCircle2 className="size-4 shrink-0 mt-0.5" />
         <span>
           {outcome.message ??
@@ -171,7 +171,7 @@ function renderRefreshOutcomeNotice(outcome: InsightsSyncOutcome) {
     outcome.status === "rate_limited"
   ) {
     return (
-      <div className="flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+      <div className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text">
         <AlertTriangle className="size-4 shrink-0 mt-0.5" />
         <span>{outcome.message}</span>
       </div>
@@ -494,7 +494,7 @@ export function AnalyticsWorkspace({
         {missingInsightsAccount && (
           <div
             role="status"
-            className="rounded-lg border border-amber-400/70 bg-amber-50/80 p-3.5 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-3 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            className="rounded-lg border border-warning-border bg-warning-surface p-3.5 text-xs text-warning-text flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="flex items-start gap-2">
               <AlertTriangle className="size-4 shrink-0 mt-0.5" />
@@ -909,7 +909,7 @@ export function AnalyticsWorkspace({
             </CardHeader>
             <CardContent>
               <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Unique Reach</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.accountPeriodUniqueReach, {
@@ -919,7 +919,7 @@ export function AnalyticsWorkspace({
                     })}
                   </div>
                 </div>
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Account Views</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.accountPeriodViews, {
@@ -929,7 +929,7 @@ export function AnalyticsWorkspace({
                     })}
                   </div>
                 </div>
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Accounts Engaged</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.accountPeriodAccountsEngaged, {
@@ -939,7 +939,7 @@ export function AnalyticsWorkspace({
                     })}
                   </div>
                 </div>
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Total Interactions</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.accountPeriodTotalInteractions, {
@@ -949,7 +949,7 @@ export function AnalyticsWorkspace({
                     })}
                   </div>
                 </div>
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Profile Link Taps</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.accountPeriodProfileLinksTaps, {
@@ -959,7 +959,7 @@ export function AnalyticsWorkspace({
                     })}
                   </div>
                 </div>
-                <div className="rounded-lg border bg-muted/20 p-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0">
                   <div className="text-[11px] text-muted-foreground">Followers</div>
                   <div className="mt-0.5 text-sm sm:text-base font-semibold font-mono tabular-nums break-words">
                     {formatNullableInteger(kpis.latestFollowerCount, {
@@ -1051,7 +1051,7 @@ export function AnalyticsWorkspace({
               </CardHeader>
               <CardContent className="flex flex-col gap-3">
                 {kpis.unlinkedQueueCount > 0 ? (
-                  <div className="rounded-lg border border-amber-300/70 bg-amber-50/70 p-3 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                  <div className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text">
                     {kpis.unlinkedQueueCount} published post
                     {kpis.unlinkedQueueCount === 1 ? "" : "s"} in this range{" "}
                     {kpis.unlinkedQueueCount === 1 ? "is" : "are"} not yet linked to a Studio Script or marked as a Spontaneous Post.
@@ -1454,7 +1454,7 @@ function MobilePostPerformanceCard({
         </div>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className="grid grid-cols-3 gap-2 rounded-lg border bg-muted/20 p-2.5 text-xs">
+        <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-surface-low p-2.5 text-xs">
           <div>
             <div className="text-muted-foreground">Views</div>
             <div className="font-mono font-semibold tabular-nums">

@@ -108,7 +108,7 @@ export function PerformanceTrendChart({
         </div>
 
         {activePoint && (
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-low px-3 py-1.5 text-xs">
             <span className="font-mono font-medium text-foreground">
               {activePoint.periodDateKey} (IST)
             </span>
@@ -332,7 +332,7 @@ export function SnapshotProgressionChart({
   return (
     <div className="flex flex-col gap-3">
       {active && (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-md border bg-muted/30 px-3 py-1.5 text-xs">
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-surface-low px-3 py-1.5 text-xs">
           <span className="font-mono text-foreground">
             {formatIstTimestamp(active.capturedAt)}
           </span>

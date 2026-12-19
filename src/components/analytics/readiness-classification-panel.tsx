@@ -210,7 +210,7 @@ export function ReadinessClassificationPanel({
               </SelectContent>
             </Select>
 
-            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground border rounded-md px-2.5 py-1.5 bg-background cursor-pointer">
+            <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground border border-border rounded-lg px-2.5 py-1.5 bg-card cursor-pointer">
               <input
                 type="checkbox"
                 checked={onlyUnsynced}
@@ -244,7 +244,7 @@ export function ReadinessClassificationPanel({
 
         <CardContent className="flex flex-col gap-4">
           {isDemoWorkspace && (
-            <div className="rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
+            <div className="rounded-lg border border-border bg-surface-low px-3 py-2 text-xs text-muted-foreground">
               Demo Dataset active: live Instagram sync is paused here, while you can
               still organize demo posts without touching your real account data.
             </div>
@@ -255,12 +255,12 @@ export function ReadinessClassificationPanel({
               role={backfillOutcome.status === "error" ? "alert" : "status"}
               className={
                 backfillOutcome.status === "success"
-                  ? "flex items-start gap-2 rounded-lg border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                  ? "flex items-start gap-2 rounded-lg border border-success-border bg-success-surface px-3 py-2 text-xs text-success-text"
                   : backfillOutcome.status === "cooldown_active" ||
                       backfillOutcome.status === "rate_limited" ||
                       backfillOutcome.status === "permission_missing"
-                    ? "flex items-start gap-2 rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-                    : "flex items-start gap-2 rounded-lg border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
+                    ? "flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text"
+                    : "flex items-start gap-2 rounded-lg border border-destructive-border bg-destructive-surface px-3 py-2 text-xs text-destructive"
               }
             >
               {backfillOutcome.status === "success" ? (
@@ -297,7 +297,7 @@ export function ReadinessClassificationPanel({
           </div>
 
           {/* Collapsible 10-box diagnostic telemetry grid */}
-          <div className="rounded-lg border bg-muted/10">
+          <div className="rounded-lg border border-border bg-surface-low/60">
             <button
               type="button"
               aria-expanded={showSyncDetails}
@@ -678,18 +678,12 @@ function HistoricalPostClassificationCard({
               <Badge variant="secondary">From Studio Draft</Badge>
             ) : post.effective.effectiveSource === "manual" ||
               post.effective.manuallyVerified ? (
-              <Badge
-                variant="outline"
-                className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-              >
+              <Badge variant="success">
                 Confirmed
               </Badge>
             ) : post.effective.effectiveSource === "ai_inferred" &&
               (post.classification?.pillar || post.classification?.hookPattern) ? (
-              <Badge
-                variant="outline"
-                className="border-indigo-300 bg-indigo-50/70 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-200"
-              >
+              <Badge variant="ai">
                 AI Suggestion (Unconfirmed)
                 {post.effective.aiConfidence !== null
                   ? ` (${Math.round(post.effective.aiConfidence * 100)}%)`
@@ -701,10 +695,7 @@ function HistoricalPostClassificationCard({
               </Badge>
             )}
             {stagedSuggestion && !post.effective.manuallyVerified && (
-              <Badge
-                variant="outline"
-                className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-              >
+              <Badge variant="warning">
                 AI Suggestion Ready
               </Badge>
             )}
@@ -799,7 +790,7 @@ function HistoricalPostClassificationCard({
       </div>
 
       {!expanded && !post.effective.manuallyVerified && stagedSuggestion && (
-        <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/40 dark:border-indigo-900/70 dark:bg-indigo-950/20 px-2.5 py-1.5 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
+        <div className="rounded-r-lg border-l-2 border-ai-accent bg-ai-surface/60 px-3 py-2 text-[11px] flex flex-wrap items-center gap-x-2 gap-y-1 min-w-0">
           <span className="font-medium text-foreground shrink-0">
             AI Suggestion Preview:
           </span>
@@ -864,8 +855,8 @@ function HistoricalPostClassificationCard({
           role={feedback.kind === "error" ? "alert" : "status"}
           className={
             feedback.kind === "error"
-              ? "rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-              : "rounded-md border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+              ? "rounded-lg border border-destructive-border bg-destructive-surface px-3 py-2 text-xs text-destructive"
+              : "rounded-lg border border-success-border bg-success-surface px-3 py-2 text-xs text-success-text"
           }
         >
           {feedback.text}
@@ -875,7 +866,7 @@ function HistoricalPostClassificationCard({
       {expanded && (
         <div className="border-t pt-3 flex flex-col gap-3">
           {post.masterContent && (
-            <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+            <div className="rounded-lg border border-border bg-surface-low px-3 py-2 text-xs text-muted-foreground">
               Linked to Studio draft{" "}
               <Link
                 href={`/studio/${post.masterContent.id}`}
@@ -912,8 +903,8 @@ function HistoricalPostClassificationCard({
               role={feedback.kind === "error" ? "alert" : "status"}
               className={
                 feedback.kind === "error"
-                  ? "rounded-md border border-destructive/50 bg-destructive/5 px-3 py-2 text-xs text-destructive"
-                  : "rounded-md border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+                  ? "rounded-lg border border-destructive-border bg-destructive-surface px-3 py-2 text-xs text-destructive"
+                  : "rounded-lg border border-success-border bg-success-surface px-3 py-2 text-xs text-success-text"
               }
             >
               {feedback.text}
@@ -921,7 +912,7 @@ function HistoricalPostClassificationCard({
           )}
 
           {stagedSuggestion && (
-            <div className="rounded-lg border border-indigo-300/80 bg-indigo-50/40 dark:border-indigo-900 dark:bg-indigo-950/20 p-3 flex flex-col gap-2 text-xs">
+            <div className="rounded-r-lg border-l-2 border-ai-accent bg-ai-surface/65 p-3 flex flex-col gap-2 text-xs">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="font-medium text-foreground flex flex-wrap items-center gap-2">
                   <span>AI Suggestion (From Caption)</span>
@@ -1017,7 +1008,7 @@ function HistoricalPostClassificationCard({
               </div>
 
               {post.classification?.manuallyVerified && (
-                <label className="inline-flex items-center gap-1.5 text-[11px] text-amber-900 dark:text-amber-300 cursor-pointer">
+                <label className="inline-flex items-center gap-1.5 text-[11px] text-warning-text cursor-pointer">
                   <input
                     type="checkbox"
                     checked={overwriteManual}
@@ -1051,7 +1042,7 @@ function HistoricalPostClassificationCard({
                       key={p}
                       type="button"
                       onClick={() => setPillar(p)}
-                      className="text-[10px] px-1.5 py-0.5 rounded border bg-muted/40 hover:bg-accent"
+                      className="text-[10px] px-1.5 py-0.5 rounded border border-border bg-surface-low hover:bg-surface"
                     >
                       {p}
                     </button>

@@ -123,7 +123,7 @@ export function AttributionInsightsPanel({
                 {pillarRollups.map((item) => (
                   <div
                     key={item.key}
-                    className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 text-xs"
+                    className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 text-xs"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-sm text-foreground break-words">
@@ -218,7 +218,7 @@ export function AttributionInsightsPanel({
           </div>
           <div
             role="note"
-            className="flex items-start gap-2 rounded-lg border border-amber-400/60 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+            className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text"
           >
             <AlertTriangle className="size-4 shrink-0 mt-0.5" />
             <span>
@@ -246,7 +246,7 @@ export function AttributionInsightsPanel({
                 {hookRows.map((row) => (
                   <div
                     key={row.id}
-                    className="rounded-md border bg-muted/20 p-2.5 text-xs flex flex-col gap-1.5"
+                    className="rounded-lg border border-border bg-surface-low p-2.5 text-xs flex flex-col gap-1.5"
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="font-medium text-foreground truncate">
@@ -288,7 +288,7 @@ export function AttributionInsightsPanel({
           </div>
           <div
             role="note"
-            className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-muted-foreground"
+            className="rounded-lg border border-border bg-surface-low px-3 py-2 text-xs text-muted-foreground"
           >
             Enquiries from real post comments — not verified revenue.
           </div>

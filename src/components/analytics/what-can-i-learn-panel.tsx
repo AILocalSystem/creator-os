@@ -85,10 +85,10 @@ function formatDeltaBadgeClass(value: number | null): string {
     return "text-muted-foreground";
   }
   if (value > 0) {
-    return "text-emerald-700 dark:text-emerald-300";
+    return "text-success-text";
   }
   if (value < 0) {
-    return "text-amber-800 dark:text-amber-300";
+    return "text-warning-text";
   }
   return "text-muted-foreground";
 }
@@ -134,8 +134,8 @@ function EvidenceBadge({
   if (strength === "too_early") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
+        variant="warning"
+        className="font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
       >
         {label}
       </Badge>
@@ -154,7 +154,7 @@ function EvidenceBadge({
   return (
     <Badge
       variant="outline"
-      className="border-foreground/30 bg-background text-foreground font-medium text-[11px] max-w-full whitespace-normal text-left h-auto"
+      className="border-primary/30 bg-card text-foreground font-medium text-[11px] max-w-full whitespace-normal text-left h-auto"
     >
       {label}
     </Badge>
@@ -174,7 +174,7 @@ function SupportingPostChips({
         <Link
           key={post.id}
           href={`/analytics/${post.id}`}
-          className="inline-flex items-center gap-1.5 rounded-md border bg-background px-2 py-1 text-[11px] text-foreground hover:bg-accent transition-colors max-w-full min-w-0"
+          className="inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-2 py-1 text-[11px] text-foreground hover:bg-surface-low transition-colors max-w-full min-w-0"
         >
           <span className="truncate max-w-[180px] sm:max-w-[220px] font-medium">
             {post.snippet || "Untitled post"}
@@ -210,7 +210,7 @@ function SupportingPostsDetailList({
         <Link
           key={post.id}
           href={`/analytics/${post.id}`}
-          className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-md border bg-background px-2.5 py-2 text-xs hover:bg-accent/60 transition-colors min-w-0"
+          className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-md border border-border bg-card px-2.5 py-2 text-xs hover:bg-surface-low transition-colors min-w-0"
         >
           <div className="flex flex-col gap-0.5 min-w-0">
             <span className="font-medium text-foreground line-clamp-1 break-words">
@@ -256,10 +256,10 @@ function InsightNoteCard({
 }) {
   const borderClass =
     variant === "working"
-      ? "border-l-2 border-l-emerald-600/70 dark:border-l-emerald-400/70 bg-muted/20"
+      ? "border-l-2 border-l-success-text bg-surface-low"
       : variant === "improvement"
-        ? "border-l-2 border-l-amber-500/80 dark:border-l-amber-400/70 bg-muted/20"
-        : "border-l-2 border-l-muted-foreground/40 bg-muted/15";
+        ? "border-l-2 border-l-warning-text bg-surface-low"
+        : "border-l-2 border-l-muted-foreground/40 bg-surface-low/65";
 
   return (
     <div
@@ -273,19 +273,15 @@ function InsightNoteCard({
           {INSIGHT_CATEGORY_LABELS[note.category]}
         </Badge>
         <Badge
-          variant={variant === "early" ? "outline" : "secondary"}
-          className={
-            variant === "early"
-              ? "border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
-              : "font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
-          }
+          variant={variant === "early" ? "warning" : "secondary"}
+          className="font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
         >
           {note.evidenceLabel}
         </Badge>
         {note.isSkewedBySinglePost && (
           <Badge
-            variant="outline"
-            className="border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
+            variant="warning"
+            className="font-normal text-[11px] max-w-full whitespace-normal text-left h-auto"
           >
             <AlertTriangle className="size-3 shrink-0" />
             Skewed by 1 post
@@ -326,7 +322,7 @@ function GroupMetricCell({
   deltaValue?: number | null;
 }) {
   return (
-    <div className="rounded-md border bg-muted/20 p-2 min-w-0 flex flex-col gap-0.5">
+    <div className="rounded-lg border border-border bg-surface-low p-2.5 min-w-0 flex flex-col gap-0.5">
       <span className="text-[11px] text-muted-foreground leading-snug break-words">
         {label}
       </span>
@@ -377,7 +373,7 @@ function PatternGroupCard({ group }: { group: PatternGroup }) {
       {group.outlierCheck.isSkewedBySinglePost && group.outlierCheck.note && (
         <div
           role="note"
-          className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/80 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 min-w-0"
+          className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-2.5 py-2 text-xs text-warning-text min-w-0"
         >
           <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
           <span className="break-words">{group.outlierCheck.note}</span>
@@ -433,7 +429,7 @@ function PatternGroupCard({ group }: { group: PatternGroup }) {
         />
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border bg-muted/15 px-2.5 py-2 text-xs min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-low/80 px-2.5 py-2 text-xs min-w-0">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 min-w-0">
           <span className="font-medium text-foreground">
             Enquiries Generated:
@@ -509,19 +505,19 @@ function ExperimentCard({
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5 text-xs min-w-0">
-        <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1 min-w-0">
+        <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1 min-w-0">
           <span className="font-medium text-foreground">What to create</span>
           <p className="text-muted-foreground leading-relaxed break-words">
             {experiment.whatToCreate}
           </p>
         </div>
-        <div className="rounded-lg border bg-muted/20 p-2.5 flex flex-col gap-1 min-w-0">
+        <div className="rounded-lg border border-border bg-surface-low p-2.5 flex flex-col gap-1 min-w-0">
           <span className="font-medium text-foreground">Why suggested</span>
           <p className="text-muted-foreground leading-relaxed break-words">
             {experiment.whySuggested}
           </p>
         </div>
-        <div className="rounded-lg border border-dashed bg-muted/15 p-2.5 flex flex-col gap-1 min-w-0">
+        <div className="rounded-lg border border-dashed border-border bg-surface-low/65 p-2.5 flex flex-col gap-1 min-w-0">
           <span className="font-medium text-foreground">
             What to test / change
           </span>
@@ -529,7 +525,7 @@ function ExperimentCard({
             {experiment.whatToChangeOrTest}
           </p>
         </div>
-        <div className="rounded-lg border border-dashed bg-muted/15 p-2.5 flex flex-col gap-1 min-w-0">
+        <div className="rounded-lg border border-dashed border-border bg-surface-low/65 p-2.5 flex flex-col gap-1 min-w-0">
           <span className="font-medium text-foreground">What to observe</span>
           <p className="text-muted-foreground leading-relaxed break-words">
             {experiment.whatToObserve}
@@ -641,7 +637,7 @@ export function WhatCanILearnPanel({
             {summary.isMultiAccountScope && summary.scopeLimitationNote && (
               <div
                 role="note"
-                className="flex items-start gap-2 rounded-lg border border-amber-300 bg-amber-50/75 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 min-w-0"
+                className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text min-w-0"
               >
                 <AlertTriangle className="size-4 shrink-0 mt-0.5" />
                 <span className="break-words">
@@ -650,7 +646,7 @@ export function WhatCanILearnPanel({
               </div>
             )}
 
-            <div className="flex items-start gap-2 rounded-lg border bg-muted/20 px-3 py-2 text-xs text-muted-foreground min-w-0">
+            <div className="flex items-start gap-2 rounded-lg border border-border bg-surface-low px-3 py-2 text-xs text-muted-foreground min-w-0">
               <Info className="size-4 shrink-0 mt-0.5" />
               <span className="break-words">{data.causationDisclosure}</span>
             </div>
@@ -716,7 +712,7 @@ export function WhatCanILearnPanel({
                   ))}
                 </div>
               ) : (
-                <div className="rounded-lg border border-dashed bg-muted/15 px-3.5 py-3 text-xs text-muted-foreground break-words">
+                <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-3.5 py-3 text-xs text-muted-foreground break-words">
                   Fewer than 3 confirmed posts exist in any single topic,
                   opening style, or viewer action group yet — patterns will
                   appear here once at least 3 confirmed posts share a group.
@@ -725,7 +721,7 @@ export function WhatCanILearnPanel({
 
               {/* Early observations (< 3 posts) */}
               {earlySignals.length > 0 && (
-                <div className="rounded-lg border bg-muted/15 p-3 flex flex-col gap-2.5 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low/60 p-3 flex flex-col gap-2.5 min-w-0">
                   <button
                     type="button"
                     aria-expanded={showEarlySignals}
@@ -737,8 +733,8 @@ export function WhatCanILearnPanel({
                         Early observations (&lt; 3 posts — too early to tell)
                       </span>
                       <Badge
-                        variant="outline"
-                        className="border-amber-300 bg-amber-50/80 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 font-normal text-[11px]"
+                        variant="warning"
+                        className="font-normal text-[11px]"
                       >
                         Too early to tell · {earlySignals.length}
                       </Badge>
@@ -794,8 +790,8 @@ export function WhatCanILearnPanel({
                         onClick={() => setActiveDimension(dimKey)}
                         className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors max-w-full min-w-0 ${
                           isSelected
-                            ? "border-foreground bg-foreground text-background font-medium"
-                            : "border-border bg-background text-muted-foreground hover:bg-muted hover:text-foreground"
+                            ? "border-primary bg-primary text-primary-foreground font-medium"
+                            : "border-border bg-card text-muted-foreground hover:bg-surface-low hover:text-foreground"
                         }`}
                       >
                         <span className="break-words text-left">
@@ -804,8 +800,8 @@ export function WhatCanILearnPanel({
                         <span
                           className={`font-mono text-[10px] rounded px-1 py-0.5 shrink-0 ${
                             isSelected
-                              ? "bg-background/20 text-background"
-                              : "bg-muted text-muted-foreground"
+                              ? "bg-primary-foreground/20 text-primary-foreground"
+                              : "bg-surface text-muted-foreground"
                           }`}
                         >
                           {dim.groups.length}
@@ -820,7 +816,7 @@ export function WhatCanILearnPanel({
                   aria-label={activeDim.label}
                   className="flex flex-col gap-3 min-w-0"
                 >
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border bg-muted/20 px-3 py-2 text-xs min-w-0">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 rounded-lg border border-border bg-surface-low px-3 py-2 text-xs min-w-0">
                     <span className="text-muted-foreground break-words">
                       {activeDim.description}
                     </span>
@@ -844,7 +840,7 @@ export function WhatCanILearnPanel({
                   </div>
 
                   {activeDim.groups.length === 0 ? (
-                    <div className="rounded-lg border border-dashed bg-muted/15 p-4 flex flex-col items-start gap-2.5 text-xs text-muted-foreground min-w-0">
+                    <div className="rounded-lg border border-dashed border-border bg-surface-low/60 p-4 flex flex-col items-start gap-2.5 text-xs text-muted-foreground min-w-0">
                       <p className="break-words leading-relaxed">
                         {buildEmptyDimensionMessage(activeDim)}
                       </p>
@@ -903,7 +899,7 @@ export function WhatCanILearnPanel({
                   ))}
                 </div>
               ) : (
-                <div className="rounded-lg border border-dashed bg-muted/15 px-3.5 py-3 text-xs text-muted-foreground break-words">
+                <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-3.5 py-3 text-xs text-muted-foreground break-words">
                   No major gaps flagged across your confirmed posts right now.
                   Keep confirming new posts and syncing Insights as your sample
                   grows.
@@ -940,7 +936,7 @@ export function WhatCanILearnPanel({
                   ))}
                 </div>
               ) : (
-                <div className="rounded-lg border border-dashed bg-muted/15 px-3.5 py-3 text-xs text-muted-foreground break-words">
+                <div className="rounded-lg border border-dashed border-border bg-surface-low/60 px-3.5 py-3 text-xs text-muted-foreground break-words">
                   Confirm at least 2 posts with synced Insights to unlock
                   practical next-video experiments tailored to your past posts.
                 </div>

@@ -148,8 +148,8 @@ export function BaselineDeltaBadge({
   if (tier === "outperforming") {
     return (
       <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 font-mono tabular-nums"
+        variant="success"
+        className="font-mono tabular-nums"
       >
         {formatted}
       </Badge>
@@ -159,8 +159,8 @@ export function BaselineDeltaBadge({
   if (tier === "underperforming") {
     return (
       <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 font-mono tabular-nums"
+        variant="warning"
+        className="font-mono tabular-nums"
       >
         {formatted}
       </Badge>
@@ -183,34 +183,13 @@ export function SnapshotStatusBadge({ status }: { status: string | null }) {
     );
   }
   if (status === "ok") {
-    return (
-      <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-      >
-        Official Insights
-      </Badge>
-    );
+    return <Badge variant="success">Official Insights</Badge>;
   }
   if (status === "pending_processing") {
-    return (
-      <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-      >
-        Pending (&lt; 48h)
-      </Badge>
-    );
+    return <Badge variant="warning">Pending (&lt; 48h)</Badge>;
   }
   if (status === "permission_missing") {
-    return (
-      <Badge
-        variant="outline"
-        className="border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-      >
-        Permission Required
-      </Badge>
-    );
+    return <Badge variant="warning">Permission Required</Badge>;
   }
   if (status === "partial") {
     return <Badge variant="secondary">Partial Metrics</Badge>;

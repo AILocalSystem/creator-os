@@ -304,7 +304,7 @@ function ReconcileContentDialogBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby="reconcile-dialog-title"
-        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl border bg-background shadow-xl overflow-hidden"
+        className="w-full max-w-2xl max-h-[90vh] flex flex-col rounded-xl border border-border bg-card shadow-sm overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3 border-b px-5 py-4 shrink-0">
@@ -339,14 +339,14 @@ function ReconcileContentDialogBody({
 
         <div className="flex-1 overflow-y-auto px-5 py-4 flex flex-col gap-4">
           {loading && (
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
+            <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-low p-4 text-sm text-muted-foreground">
               <Loader2 className="size-4 animate-spin" />
               <span>Loading same-account Studio Scripts…</span>
             </div>
           )}
 
           {!loading && post && (
-            <div className="rounded-lg border bg-muted/30 p-3 text-xs flex flex-col gap-1.5">
+            <div className="rounded-lg border border-border bg-surface-low p-3 text-xs flex flex-col gap-1.5">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-medium text-foreground">Published Post</span>
                 <span className="text-muted-foreground font-mono">
@@ -362,10 +362,7 @@ function ReconcileContentDialogBody({
                 ) : post.isStandalone ? (
                   <Badge variant="outline">Marked Spontaneous Post</Badge>
                 ) : (
-                  <Badge
-                    variant="outline"
-                    className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300"
-                  >
+                  <Badge variant="warning">
                     Unlinked Post
                   </Badge>
                 )}
@@ -392,12 +389,12 @@ function ReconcileContentDialogBody({
           )}
 
           {post?.masterContentId && confirmUnlink && (
-            <div className="rounded-lg border border-amber-400/70 bg-amber-50/70 p-3 text-xs flex flex-col gap-2.5 dark:border-amber-800 dark:bg-amber-950/30">
-              <div className="font-medium text-amber-950 dark:text-amber-200 flex items-center gap-1.5">
+            <div className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs flex flex-col gap-2.5 text-warning-text">
+              <div className="font-medium flex items-center gap-1.5">
                 <AlertTriangle className="size-4 shrink-0" />
                 <span>Confirm unlinking this Instagram post?</span>
               </div>
-              <p className="text-amber-900 dark:text-amber-300">
+              <p className="opacity-90">
                 All synced Instagram posts, saved performance stats, enquiries, and the Studio Script remain intact.
               </p>
               <label className="flex items-center gap-2 cursor-pointer text-foreground">
@@ -526,7 +523,7 @@ function ReconcileContentDialogBody({
 
                         {candidate.suggestedMatchReason && (
                           <div className="pl-5.5">
-                            <span className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50/80 px-2 py-0.5 text-[11px] text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300">
+                            <span className="inline-flex items-center gap-1 rounded-md border border-warning-border bg-warning-surface px-2 py-0.5 text-[11px] text-warning-text">
                               <Sparkles className="size-3 shrink-0" />
                               <span>
                                 Optional match hint — confirm manually:{" "}
@@ -545,7 +542,7 @@ function ReconcileContentDialogBody({
               )}
 
               {filteredCandidates.length > 0 && (
-                <label className="flex items-center gap-2 rounded-lg border bg-muted/20 px-3 py-2.5 text-xs cursor-pointer">
+                <label className="flex items-center gap-2 rounded-lg border border-border bg-surface-low px-3 py-2.5 text-xs cursor-pointer">
                   <input
                     type="checkbox"
                     checked={markPublished}
@@ -561,7 +558,7 @@ function ReconcileContentDialogBody({
           {duplicateWarning && (
             <div
               role="alert"
-              className="rounded-lg border border-amber-400/70 bg-amber-50/80 p-3 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex flex-col gap-2"
             >
               <div className="flex items-start gap-2">
                 <AlertTriangle className="size-4 shrink-0 mt-0.5" />
@@ -600,7 +597,7 @@ function ReconcileContentDialogBody({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t px-5 py-3 shrink-0 bg-muted/20">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border px-5 py-3 shrink-0 bg-surface-low/80">
           <div className="flex items-center gap-2">
             {post && !post.masterContentId && !post.isStandalone && (
               <Button

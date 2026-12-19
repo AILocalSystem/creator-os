@@ -84,11 +84,11 @@ function getOutcomeVerdictLabel(verdict: OutcomeMetricVerdict): string {
 function getOutcomeVerdictBadgeClass(verdict: OutcomeMetricVerdict): string {
   switch (verdict) {
     case "improved":
-      return "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200";
+      return "border-success-border bg-success-surface text-success-text";
     case "declined":
-      return "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+      return "border-warning-border bg-warning-surface text-warning-text";
     case "similar":
-      return "border-border bg-muted/50 text-foreground";
+      return "border-border bg-surface text-foreground";
     case "inconclusive":
       return "border-dashed border-border text-muted-foreground";
   }
@@ -333,10 +333,10 @@ export function PostPerformanceDetail({
         <div
           className={`flex items-start gap-2 rounded-lg border px-3 py-2 text-xs ${
             refreshOutcome.status === "success"
-              ? "border-emerald-300 bg-emerald-50/70 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+              ? "border-success-border bg-success-surface text-success-text"
               : refreshOutcome.status === "error" || refreshOutcome.status === "auth_failed"
-                ? "border-destructive/50 bg-destructive/5 text-destructive"
-                : "border-amber-400/70 bg-amber-50/70 text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                ? "border-destructive-border bg-destructive-surface text-destructive"
+                : "border-warning-border bg-warning-surface text-warning-text"
           }`}
         >
           {refreshOutcome.status === "success" ? (
@@ -355,7 +355,7 @@ export function PostPerformanceDetail({
         <CardHeader className="gap-3">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3">
             <div className="flex items-start gap-3 min-w-0">
-              <div className="size-12 rounded-lg border bg-muted/40 shrink-0 flex items-center justify-center">
+              <div className="size-12 rounded-lg border border-border bg-surface-low shrink-0 flex items-center justify-center">
                 {renderFormatIcon(post.mediaProductType, post.contentType)}
               </div>
               <div className="flex flex-col gap-1 min-w-0">
@@ -392,7 +392,7 @@ export function PostPerformanceDetail({
           </div>
 
           {latestMetrics.errorMessage && (
-            <div className="rounded-md border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+            <div className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text">
               Latest snapshot note: {latestMetrics.errorMessage}
             </div>
           )}
@@ -443,7 +443,7 @@ export function PostPerformanceDetail({
                 {snapshotTimeline.map((snap) => (
                   <div
                     key={snap.id}
-                    className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 text-xs"
+                    className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 text-xs"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="font-mono font-medium text-foreground">
@@ -578,7 +578,7 @@ export function PostPerformanceDetail({
             </div>
           ) : (
             <div className="flex flex-col gap-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border bg-muted/20 p-3.5">
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-low p-3.5">
                 <div className="flex flex-col gap-1 min-w-0">
                   <Link
                     href={`/studio/${linkedMasterContent.id}`}
@@ -667,7 +667,7 @@ export function PostPerformanceDetail({
                   <button
                     type="button"
                     onClick={() => setScriptExpanded((prev) => !prev)}
-                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium hover:bg-muted/40"
+                    className="w-full flex items-center justify-between gap-2 px-3.5 py-2.5 text-xs font-medium hover:bg-surface-low"
                   >
                     <span>
                       Preserved 6-Section Script ({linkedMasterContent.sections.length} beats)
@@ -681,7 +681,7 @@ export function PostPerformanceDetail({
                   {scriptExpanded && (
                     <div className="border-t p-3.5 flex flex-col gap-3">
                       {linkedMasterContent.sections.map((sec) => (
-                        <div key={sec.key} className="rounded-md bg-muted/30 p-2.5 text-xs">
+                        <div key={sec.key} className="rounded-lg border border-border/60 bg-surface-low p-2.5 text-xs">
                           <div className="flex items-center justify-between gap-2 font-medium text-foreground mb-1">
                             <span>{SCRIPT_SECTION_LABELS[sec.key] ?? sec.key}</span>
                             <span className="font-mono text-muted-foreground">
@@ -698,7 +698,7 @@ export function PostPerformanceDetail({
 
               {/* Idea & Experiment Outcome */}
               {outcome && (
-                <div className="rounded-lg border bg-background p-3.5 flex flex-col gap-3">
+                <div className="rounded-lg border border-border bg-card p-3.5 flex flex-col gap-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="flex flex-col gap-0.5 min-w-0">
                       <h3 className="text-sm font-semibold text-foreground">
@@ -737,7 +737,7 @@ export function PostPerformanceDetail({
                   </div>
 
                   {outcome.experimentReview && (
-                    <div className="rounded-md border border-amber-300/70 bg-amber-50/50 p-3 text-xs flex flex-col gap-1.5 dark:border-amber-800 dark:bg-amber-950/25">
+                    <div className="rounded-r-lg border-l-2 border-ai-accent bg-ai-surface/60 p-3 text-xs flex flex-col gap-1.5">
                       <div className="font-medium text-foreground">
                         Original Experiment Hypothesis
                       </div>
@@ -805,7 +805,7 @@ export function PostPerformanceDetail({
 
               {/* Preserved Audience Demand Evidence */}
               {linkedMasterContent.sourceContext && (
-                <div className="rounded-lg border bg-muted/30 p-3.5 flex flex-col gap-2.5 text-xs">
+                <div className="rounded-lg border border-border bg-surface-low p-3.5 flex flex-col gap-2.5 text-xs">
                   <div className="font-medium text-foreground">
                     Preserved Audience Demand Evidence ({linkedMasterContent.sourceContext.topic})
                   </div>
@@ -831,7 +831,7 @@ export function PostPerformanceDetail({
                         .map((c, idx) => (
                           <div
                             key={c.interactionId ?? `${idx}-${c.text.slice(0, 12)}`}
-                            className="rounded border bg-background px-2.5 py-1.5"
+                            className="rounded border border-border bg-card px-2.5 py-1.5"
                           >
                             <span className="font-medium">
                               @{c.authorUsername ?? "unknown"}:
@@ -881,10 +881,7 @@ export function PostPerformanceDetail({
                           <Badge variant="secondary">{c.sentiment}</Badge>
                         )}
                         {c.businessSignal && (
-                          <Badge
-                            variant="outline"
-                            className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-                          >
+                          <Badge variant="success">
                             Business Signal
                           </Badge>
                         )}

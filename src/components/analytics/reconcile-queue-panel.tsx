@@ -59,7 +59,7 @@ export function ReconcileQueuePanel({
 
   return (
     <div className="flex flex-col gap-6">
-      <div className="rounded-xl border bg-muted/30 px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+      <div className="rounded-xl border border-border bg-card px-4 py-3 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div className="flex items-start gap-2">
           <Info className="size-4 shrink-0 mt-0.5 text-muted-foreground" />
           <span className="text-muted-foreground leading-relaxed">
@@ -102,7 +102,7 @@ export function ReconcileQueuePanel({
           {unlinkedRows.length === 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
-                <CheckCircle2 className="size-4 text-emerald-600 shrink-0" />
+                <CheckCircle2 className="size-4 text-success-text shrink-0" />
                 <span>
                   {dateRange !== "all"
                     ? "No unlinked posts in the selected date window — older posts may still be unlinked."

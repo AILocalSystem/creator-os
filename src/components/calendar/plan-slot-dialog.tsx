@@ -201,7 +201,7 @@ function PlanSlotDialogBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby="plan-slot-dialog-title"
-        className="w-full max-w-lg rounded-xl border bg-background p-6 shadow-xl"
+        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-sm"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -313,7 +313,7 @@ function PlanSlotDialogBody({
             </div>
           </div>
 
-          <div className="rounded-lg border bg-muted/40 p-3 text-xs flex items-start gap-2">
+          <div className="rounded-lg border border-border bg-surface-low p-3 text-xs flex items-start gap-2">
             <CalendarClock className="size-4 shrink-0 text-muted-foreground mt-0.5" />
             <div className="flex flex-col gap-0.5">
               <span className="font-medium text-foreground">
@@ -332,7 +332,7 @@ function PlanSlotDialogBody({
           {otherItemsOnSelectedDate > 0 && (
             <div
               role="status"
-              className="rounded-lg border border-amber-400/70 bg-amber-50/70 p-3 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex items-start gap-2"
             >
               <AlertTriangle className="size-4 shrink-0 mt-0.5" />
               <span>

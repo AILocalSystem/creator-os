@@ -105,18 +105,18 @@ export function AgendaListView({
       )}
 
       {overduePlanned.length > 0 && (
-        <Card className="border-amber-400/70 bg-amber-50/35 dark:border-amber-800 dark:bg-amber-950/15">
+        <Card className="border-warning-border bg-warning-surface/55">
           <CardHeader className="gap-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <CardTitle className="text-base flex items-center gap-2 text-amber-950 dark:text-amber-200">
+              <CardTitle className="text-base flex items-center gap-2 text-warning-text">
                 <AlertTriangle className="size-4 shrink-0" />
                 Past Planned Date (Awaiting Manual Publish)
               </CardTitle>
-              <Badge variant="outline" className="border-amber-400 text-amber-900 dark:text-amber-200">
+              <Badge variant="warning">
                 {overduePlanned.length} item{overduePlanned.length === 1 ? "" : "s"}
               </Badge>
             </div>
-            <CardDescription className="text-amber-900/80 dark:text-amber-300/80">
+            <CardDescription className="text-warning-text/85">
               Creator OS never auto-publishes or marks past dates published. Publish manually on Instagram, reschedule to a new IST slot, or unschedule back to your queue.
             </CardDescription>
           </CardHeader>
@@ -126,7 +126,7 @@ export function AgendaListView({
               return (
                 <div
                   key={item.id}
-                  className="rounded-lg border bg-background p-3 flex flex-wrap items-center justify-between gap-3"
+                  className="rounded-lg border border-border bg-card p-3 flex flex-wrap items-center justify-between gap-3"
                 >
                   <button
                     type="button"
@@ -134,7 +134,7 @@ export function AgendaListView({
                     className="flex-1 min-w-52 text-left flex flex-col gap-1 cursor-pointer"
                   >
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-xs font-mono text-amber-900 dark:text-amber-300">
+                      <span className="text-xs font-mono text-warning-text">
                         {item.plannedDisplayIst ?? "Past slot"}
                       </span>
                       <CalendarDisplayStateBadge displayState={item.displayState} />
@@ -308,7 +308,7 @@ export function AgendaListView({
                   return (
                     <div
                       key={item.id}
-                      className="rounded-lg border bg-muted/25 p-3 flex flex-wrap items-center justify-between gap-3"
+                      className="rounded-lg border border-border bg-surface-low p-3 flex flex-wrap items-center justify-between gap-3"
                     >
                       <button
                         type="button"

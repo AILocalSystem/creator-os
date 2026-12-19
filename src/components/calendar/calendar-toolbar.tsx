@@ -357,7 +357,7 @@ export function CalendarToolbar({
           </Select>
         )}
 
-        <label className="inline-flex items-center gap-2 rounded-lg border px-2.5 h-8 text-xs cursor-pointer select-none hover:bg-muted/50">
+        <label className="inline-flex items-center gap-2 rounded-lg border border-border bg-card px-2.5 h-8 text-xs cursor-pointer select-none hover:bg-surface-low">
           <input
             type="checkbox"
             checked={filters.archived}

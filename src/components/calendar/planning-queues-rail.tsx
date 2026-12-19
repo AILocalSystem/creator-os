@@ -38,7 +38,7 @@ export function PlanningQueuesRail({
         <CardHeader className="gap-1">
           <div className="flex items-center justify-between gap-2">
             <CardTitle className="text-sm flex items-center gap-1.5">
-              <CheckCircle2 className="size-4 text-emerald-600 dark:text-emerald-400" />
+              <CheckCircle2 className="size-4 text-success-text" />
               Ready to Plan (Approved)
             </CardTitle>
             <Badge variant="secondary">{approvedReadyQueue.length}</Badge>
@@ -59,7 +59,7 @@ export function PlanningQueuesRail({
               return (
                 <div
                   key={item.id}
-                  className="rounded-lg border p-3 flex flex-col gap-2 bg-background"
+                  className="rounded-lg border border-border p-3 flex flex-col gap-2 bg-surface-low/60"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <CalendarDisplayStateBadge displayState={item.displayState} />
@@ -94,8 +94,8 @@ export function PlanningQueuesRail({
                     )}
                     {item.sourceContext?.experiment && (
                       <Badge
-                        variant="outline"
-                        className="h-4 px-1.5 text-[10px] font-normal border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                        variant="warning"
+                        className="h-4 px-1.5 text-[10px] font-normal"
                       >
                         Experiment
                       </Badge>
@@ -156,7 +156,7 @@ export function PlanningQueuesRail({
               return (
                 <div
                   key={item.id}
-                  className="rounded-lg border border-dashed p-3 flex flex-col gap-2 bg-muted/20"
+                  className="rounded-lg border border-dashed border-border p-3 flex flex-col gap-2 bg-surface-low"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-1">
                     <ReviewStatusBadge reviewStatus={item.reviewStatus} />
@@ -191,8 +191,8 @@ export function PlanningQueuesRail({
                     )}
                     {item.sourceContext?.experiment && (
                       <Badge
-                        variant="outline"
-                        className="h-4 px-1.5 text-[10px] font-normal border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
+                        variant="warning"
+                        className="h-4 px-1.5 text-[10px] font-normal"
                       >
                         Experiment
                       </Badge>

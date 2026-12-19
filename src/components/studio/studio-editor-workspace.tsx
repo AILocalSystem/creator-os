@@ -95,11 +95,11 @@ interface DraftFormState {
 function getOutcomeBadgeClass(verdict: OutcomeMetricVerdict): string {
   switch (verdict) {
     case "improved":
-      return "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200";
+      return "border-success-border bg-success-surface text-success-text";
     case "declined":
-      return "border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200";
+      return "border-warning-border bg-warning-surface text-warning-text";
     case "similar":
-      return "border-border bg-muted/50 text-foreground";
+      return "border-border bg-surface text-foreground";
     case "inconclusive":
       return "border-dashed border-border text-muted-foreground";
   }
@@ -562,7 +562,7 @@ export function StudioEditorWorkspace({
   }
 
   const renderAccountLearningControl = (inputId: string) => (
-    <div className="rounded-lg border bg-muted/25 p-3 flex flex-col gap-2.5">
+    <div className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2.5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <label
           htmlFor={inputId}
@@ -747,7 +747,7 @@ export function StudioEditorWorkspace({
       {isReadOnlyLocked && (
         <div
           role="note"
-          className="rounded-lg border bg-muted/60 px-3.5 py-2.5 text-xs text-muted-foreground"
+          className="rounded-lg border border-border bg-surface px-3.5 py-2.5 text-xs text-muted-foreground"
         >
           {savedItem.status === "rejected"
             ? "This item is Archived (rejected). Restore it from Content Studio or Content Calendar before editing or regenerating."
@@ -776,7 +776,7 @@ export function StudioEditorWorkspace({
       )}
 
       {statusNotice && !errorState && (
-        <div className="rounded-lg border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200">
+        <div className="rounded-lg border border-success-border bg-success-surface px-3 py-2 text-xs text-success-text">
           {statusNotice}
         </div>
       )}
@@ -1199,7 +1199,7 @@ export function StudioEditorWorkspace({
               </div>
 
               {confirmFullRegen && (
-                <div className="rounded-lg border border-amber-500/60 bg-amber-50/70 p-3 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+                <div className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex flex-col gap-2">
                   <div className="flex items-center gap-2 font-medium">
                     <AlertTriangle className="size-4 shrink-0" />
                     <span>Overwrite current script &amp; assets with a fresh full generation?</span>
@@ -1330,7 +1330,7 @@ export function StudioEditorWorkspace({
                   return (
                     <div
                       key={post.contentId}
-                      className="rounded-lg border bg-muted/20 p-3 text-xs flex flex-col gap-2"
+                      className="rounded-lg border border-border bg-surface-low p-3 text-xs flex flex-col gap-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-1.5">
                         <Badge variant="outline" className="uppercase text-[10px]">
@@ -1374,7 +1374,7 @@ export function StudioEditorWorkspace({
                         </div>
                       </div>
 
-                      <div className="rounded-md border bg-background/70 p-2 flex flex-col gap-1.5">
+                      <div className="rounded-md border border-border bg-card p-2 flex flex-col gap-1.5">
                         <div className="flex flex-wrap items-center gap-1">
                           {outcome.improvedCount > 0 && (
                             <Badge

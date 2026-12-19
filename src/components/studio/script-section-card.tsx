@@ -172,7 +172,7 @@ export function ScriptSectionCard({
         </div>
 
         {confirmMode === "unsaved" && (
-          <div className="rounded-md border border-amber-400/60 bg-amber-50/70 p-2.5 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-2.5 text-xs text-warning-text flex flex-col gap-2">
             <span>
               You have unsaved draft changes. Save your edits first so sibling sections aren&apos;t lost when regenerating this beat.
             </span>
@@ -217,7 +217,7 @@ export function ScriptSectionCard({
         )}
 
         {confirmMode === "overwrite_edited" && (
-          <div className="rounded-md border border-amber-400/60 bg-amber-50/70 p-2.5 text-xs text-amber-950 flex flex-wrap items-center justify-between gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-2.5 text-xs text-warning-text flex flex-wrap items-center justify-between gap-2">
             <span>
               This section has saved manual edits. Replace it with a new AI version?
             </span>

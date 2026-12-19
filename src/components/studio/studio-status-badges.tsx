@@ -25,14 +25,7 @@ import type { StudioContentItem, StudioErrorCode } from "@/lib/studio/schema";
 
 export function SourceKindBadge({ sourceKind }: { sourceKind: StudioSourceKind }) {
   if (sourceKind === "recommendation") {
-    return (
-      <Badge
-        variant="outline"
-        className="border-indigo-300 bg-indigo-50/70 text-indigo-800 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300"
-      >
-        From Recommendation
-      </Badge>
-    );
+    return <Badge variant="ai">From Recommendation</Badge>;
   }
   return <Badge variant="outline">Manual Topic</Badge>;
 }
@@ -41,10 +34,7 @@ export function ReviewStatusBadge({ reviewStatus }: { reviewStatus: StudioReview
   const label = STUDIO_REVIEW_STATUS_LABELS[reviewStatus];
   if (reviewStatus === "approved") {
     return (
-      <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-      >
+      <Badge variant="success">
         <CheckCircle2 />
         {label}
       </Badge>
@@ -52,10 +42,7 @@ export function ReviewStatusBadge({ reviewStatus }: { reviewStatus: StudioReview
   }
   if (reviewStatus === "changes_requested") {
     return (
-      <Badge
-        variant="outline"
-        className="border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-      >
+      <Badge variant="warning">
         <AlertTriangle />
         {label}
       </Badge>
@@ -113,10 +100,7 @@ export function PipelineStatusBadge({ status }: { status: string }) {
 
   if (status === "scheduled") {
     return (
-      <Badge
-        variant="outline"
-        className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-      >
+      <Badge variant="success">
         <CalendarCheck2 />
         {label}
       </Badge>
@@ -127,7 +111,7 @@ export function PipelineStatusBadge({ status }: { status: string }) {
   }
   if (status === "rejected") {
     return (
-      <Badge variant="outline" className="bg-muted/50 text-muted-foreground">
+      <Badge variant="outline" className="bg-surface text-muted-foreground">
         <Archive />
         Archived
       </Badge>
@@ -153,40 +137,28 @@ export function CalendarDisplayStateBadge({
   switch (displayState) {
     case "scheduled":
       return (
-        <Badge
-          variant="outline"
-          className={`border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300 ${className ?? ""}`}
-        >
+        <Badge variant="success" className={className}>
           <CalendarCheck2 />
           Approved · Scheduled
         </Badge>
       );
     case "scheduled_overdue":
       return (
-        <Badge
-          variant="outline"
-          className={`border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 ${className ?? ""}`}
-        >
+        <Badge variant="warning" className={className}>
           <AlertTriangle />
           Past Planned Date · Manual Publish
         </Badge>
       );
     case "planned_needs_reapproval":
       return (
-        <Badge
-          variant="outline"
-          className={`border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300 ${className ?? ""}`}
-        >
+        <Badge variant="warning" className={className}>
           <AlertTriangle />
           Planned · Needs Re-Approval
         </Badge>
       );
     case "planned_changes_requested":
       return (
-        <Badge
-          variant="outline"
-          className={`border-amber-300 bg-amber-50/70 text-amber-900 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-300 ${className ?? ""}`}
-        >
+        <Badge variant="warning" className={className}>
           <AlertTriangle />
           Planned · Changes Requested
         </Badge>
@@ -195,7 +167,7 @@ export function CalendarDisplayStateBadge({
       return (
         <Badge
           variant="outline"
-          className={`border-dashed border-neutral-400 bg-muted/60 text-foreground dark:border-neutral-600 ${className ?? ""}`}
+          className={`border-dashed border-muted-foreground/50 bg-surface text-foreground ${className ?? ""}`}
         >
           <Clock />
           Planned · In Review
@@ -205,7 +177,7 @@ export function CalendarDisplayStateBadge({
       return (
         <Badge
           variant="outline"
-          className={`border-dashed border-neutral-300 bg-background text-muted-foreground dark:border-neutral-700 ${className ?? ""}`}
+          className={`border-dashed border-border bg-card text-muted-foreground ${className ?? ""}`}
         >
           <CalendarClock />
           Planned · Idea
@@ -231,7 +203,7 @@ export function CalendarDisplayStateBadge({
       return (
         <Badge
           variant="outline"
-          className={`bg-muted/50 text-muted-foreground ${className ?? ""}`}
+          className={`bg-surface text-muted-foreground ${className ?? ""}`}
         >
           <Archive />
           Archived
@@ -264,8 +236,8 @@ export function StudioErrorBanner({
       role="alert"
       className={
         isQuota
-          ? "rounded-lg border border-amber-500/50 bg-amber-50/70 p-3 text-sm text-amber-950 dark:bg-amber-950/30 dark:text-amber-200"
-          : "rounded-lg border border-destructive/50 bg-destructive/5 p-3 text-sm text-destructive"
+          ? "rounded-xl border border-warning-border bg-warning-surface p-3.5 text-sm text-warning-text"
+          : "rounded-xl border border-destructive-border bg-destructive-surface p-3.5 text-sm text-destructive"
       }
     >
       <div className="flex flex-wrap items-start justify-between gap-3">

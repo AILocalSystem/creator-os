@@ -27,14 +27,14 @@ function formatDayColumnHeader(dateKey: string): { weekday: string; dayLabel: st
 function getWeeklyCardClass(item: CalendarWorkspaceItem): string {
   switch (item.displayState) {
     case "scheduled":
-      return "border border-l-2 border-l-emerald-600 bg-card hover:bg-accent/50";
+      return "border border-border border-l-2 border-l-success-text bg-card hover:bg-surface-low";
     case "scheduled_overdue":
     case "planned_needs_reapproval":
-      return "border border-l-2 border-l-amber-500 border-amber-300/80 bg-amber-50/40 hover:bg-amber-50/70 dark:border-amber-800/80 dark:bg-amber-950/20";
+      return "border border-warning-border border-l-2 border-l-warning-text bg-warning-surface/70 hover:bg-warning-surface";
     case "planned_changes_requested":
-      return "border border-dashed border-amber-400 bg-amber-50/30 hover:bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/10";
+      return "border border-dashed border-warning-border bg-warning-surface/45 hover:bg-warning-surface/80";
     default:
-      return "border border-dashed border-neutral-300 bg-muted/35 hover:bg-muted/60 dark:border-neutral-700";
+      return "border border-dashed border-border bg-surface-low hover:bg-surface";
   }
 }
 
@@ -74,8 +74,8 @@ export function WeeklyCalendarGrid({
           >
             <div
               className={cn(
-                "flex items-center justify-between gap-1 border-b px-2.5 py-2 bg-muted/40",
-                isToday && "bg-accent/50"
+                "flex items-center justify-between gap-1 border-b border-border px-2.5 py-2 bg-surface-low",
+                isToday && "bg-surface"
               )}
             >
               <div className="flex flex-col">
@@ -110,8 +110,8 @@ export function WeeklyCalendarGrid({
             {conflictCount >= 2 && (
               <div className="px-2.5 pt-2">
                 <Badge
-                  variant="outline"
-                  className="w-full justify-center h-5 text-[10px] border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                  variant="warning"
+                  className="w-full justify-center h-5 text-[10px]"
                 >
                   <AlertTriangle className="size-3" />
                   {conflictCount} planned

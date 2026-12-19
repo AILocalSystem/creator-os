@@ -376,7 +376,7 @@ export function StudioCreationForm({
       )}
 
       {existingDraft?.scriptPackage && (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/40 p-3 text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3.5 text-sm">
           <span>
             This draft already has a generated script ({existingDraft.scriptPackage.totalDurationSec}s).
           </span>
@@ -435,7 +435,7 @@ export function StudioCreationForm({
               {hasPrefillValues && (
                 <div
                   role="note"
-                  className="flex items-start gap-2 rounded-lg border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"
+                  className="flex items-start gap-2 rounded-lg border border-border bg-surface-low px-3 py-2 text-xs text-muted-foreground"
                 >
                   <Info className="size-4 shrink-0 mt-0.5 text-foreground/70" />
                   <span>
@@ -692,7 +692,7 @@ export function StudioCreationForm({
                 </div>
               </div>
 
-              <div className="rounded-lg border bg-muted/25 p-3.5 flex flex-col gap-2.5">
+              <div className="rounded-lg border border-border bg-surface-low p-3.5 flex flex-col gap-2.5">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <label
                     htmlFor="studio-include-learning"

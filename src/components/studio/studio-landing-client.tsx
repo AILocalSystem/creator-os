@@ -519,11 +519,11 @@ export function StudioLandingClient({
                           <span>{item.scriptPackage.wordCount} words</span>
                         </div>
                         {item.scriptPackage.durationWarning && (
-                          <p className="text-xs text-amber-700 dark:text-amber-300">
+                          <p className="text-xs text-warning-text">
                             {item.scriptPackage.durationWarning}
                           </p>
                         )}
-                        <div className="border-l-2 border-indigo-600 pl-2.5 text-xs text-muted-foreground line-clamp-2 dark:border-indigo-400">
+                        <div className="border-l-2 border-ai-accent pl-2.5 text-xs text-muted-foreground line-clamp-2">
                           <span className="font-medium text-foreground">Hook: </span>
                           {item.scriptPackage.sections[0]?.text}
                         </div>

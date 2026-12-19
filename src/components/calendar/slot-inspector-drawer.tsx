@@ -176,7 +176,7 @@ function SlotInspectorDrawerBody({
         role="dialog"
         aria-modal="true"
         aria-label="Calendar item inspector"
-        className="w-full max-w-md bg-background border-l shadow-2xl h-full overflow-y-auto p-6 flex flex-col gap-5"
+        className="w-full max-w-md bg-card border-l border-border shadow-sm h-full overflow-y-auto p-6 flex flex-col gap-5"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -186,10 +186,7 @@ function SlotInspectorDrawerBody({
               <ReviewStatusBadge reviewStatus={item.reviewStatus} />
               <SourceKindBadge sourceKind={item.sourceKind} />
               {item.sourceContext?.experiment && (
-                <Badge
-                  variant="outline"
-                  className="border-amber-400/70 text-amber-900 dark:border-amber-700 dark:text-amber-200"
-                >
+                <Badge variant="warning">
                   Experiment
                 </Badge>
               )}
@@ -214,7 +211,7 @@ function SlotInspectorDrawerBody({
           </Button>
         </div>
 
-        <div className="rounded-lg border bg-muted/35 p-3 flex flex-col gap-2 text-xs">
+        <div className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 text-xs">
           <div className="flex items-center justify-between gap-2">
             <span className="text-muted-foreground">Planned Slot (IST)</span>
             <span className="font-mono font-medium text-foreground">
@@ -246,7 +243,7 @@ function SlotInspectorDrawerBody({
         </div>
 
         {isPastPlanned && (
-          <div className="rounded-lg border border-amber-400/70 bg-amber-50/60 p-3 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex flex-col gap-2">
             <div className="flex items-start gap-2">
               <AlertTriangle className="size-4 shrink-0 mt-0.5" />
               <span>
@@ -271,7 +268,7 @@ function SlotInspectorDrawerBody({
         )}
 
         {item.needsReApproval && (
-          <div className="rounded-lg border border-amber-400/70 bg-amber-50/60 p-3 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex items-start gap-2">
             <AlertTriangle className="size-4 shrink-0 mt-0.5" />
             <span>
               Publishing content was edited after prior approval. Your planned slot is preserved; open in Studio to review and re-approve.
@@ -304,7 +301,7 @@ function SlotInspectorDrawerBody({
         )}
 
         {item.sourceContext?.experiment && (
-          <div className="rounded-lg border border-amber-300/70 bg-amber-50/50 p-3 text-xs flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/25">
+          <div className="rounded-r-lg border-l-2 border-ai-accent bg-ai-surface/60 p-3 text-xs flex flex-col gap-2">
             <span className="font-medium text-foreground">
               Preserved Experiment Hypothesis
             </span>
@@ -360,7 +357,7 @@ function SlotInspectorDrawerBody({
             )}
 
             {item.sourceContext.evidence[0]?.representativeComments[0] && (
-              <div className="rounded border bg-background/80 p-2 text-[11px] text-muted-foreground">
+              <div className="rounded border border-border bg-card p-2 text-[11px] text-muted-foreground">
                 <span className="font-mono text-foreground mr-1.5">
                   @{item.sourceContext.evidence[0].representativeComments[0].authorUsername ?? "audience"}
                 </span>

@@ -119,10 +119,7 @@ export function ReviewAndSaveBar({
             )}
 
             {isDirty ? (
-              <Badge
-                variant="outline"
-                className="border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-              >
+              <Badge variant="warning">
                 Unsaved changes
               </Badge>
             ) : (
@@ -255,7 +252,7 @@ export function ReviewAndSaveBar({
           <>
             <div
               role="note"
-              className="rounded-lg border border-amber-400/70 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 flex items-start gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+              className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text flex items-start gap-2"
             >
               <AlertTriangle className="size-4 shrink-0 mt-0.5" />
               <span>
@@ -267,7 +264,7 @@ export function ReviewAndSaveBar({
               </span>
             </div>
 
-            <div className="rounded-lg border bg-muted/30 px-3.5 py-2.5 text-xs flex flex-col gap-1.5">
+            <div className="rounded-lg border border-border bg-surface-low px-3.5 py-2.5 text-xs flex flex-col gap-1.5">
               <div className="font-semibold text-foreground">
                 Published this on Instagram?
               </div>
@@ -300,7 +297,7 @@ export function ReviewAndSaveBar({
             Human review &amp; editorial planning only — Creator OS never auto-publishes.
           </span>
           {isDirty && (
-            <span className="text-amber-800 dark:text-amber-300">
+            <span className="text-warning-text font-medium">
               Save or restore draft changes before planning, approving, or requesting changes.
             </span>
           )}

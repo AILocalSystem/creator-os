@@ -58,10 +58,7 @@ export function BeatSheetPreview({
               {scriptPackage.wordCount} words
             </span>
             {scriptPackage.durationWarning ? (
-              <Badge
-                variant="outline"
-                className="border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-300"
-              >
+              <Badge variant="warning">
                 <AlertTriangle />
                 Duration drift
               </Badge>
@@ -88,13 +85,13 @@ export function BeatSheetPreview({
         </div>
 
         {scriptPackage.durationWarning && (
-          <p className="rounded-md border border-amber-400/60 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <p className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2 text-xs text-warning-text">
             {scriptPackage.durationWarning}
           </p>
         )}
 
         {expanded && (
-          <div className="rounded-lg border bg-muted/40 p-4 flex flex-col gap-3">
+          <div className="rounded-lg border border-border bg-surface-low p-4 flex flex-col gap-3">
             {scriptPackage.sections.map((section) => (
               <div key={section.key} className="flex flex-col gap-1 border-b pb-3 last:border-b-0 last:pb-0">
                 <div className="flex flex-wrap items-center gap-2 text-xs">

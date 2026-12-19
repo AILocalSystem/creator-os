@@ -16,14 +16,14 @@ const MAX_PILLS_PER_CELL = 3;
 function getPillContainerClass(item: CalendarWorkspaceItem): string {
   switch (item.displayState) {
     case "scheduled":
-      return "border border-l-2 border-l-emerald-600 bg-card hover:bg-accent/50";
+      return "border border-border border-l-2 border-l-success-text bg-card hover:bg-surface-low";
     case "scheduled_overdue":
     case "planned_needs_reapproval":
-      return "border border-l-2 border-l-amber-500 border-amber-300/80 bg-amber-50/40 hover:bg-amber-50/70 dark:border-amber-800/80 dark:bg-amber-950/20";
+      return "border border-warning-border border-l-2 border-l-warning-text bg-warning-surface/70 hover:bg-warning-surface";
     case "planned_changes_requested":
-      return "border border-dashed border-amber-400 bg-amber-50/30 hover:bg-amber-50/50 dark:border-amber-700 dark:bg-amber-950/10";
+      return "border border-dashed border-warning-border bg-warning-surface/45 hover:bg-warning-surface/80";
     default:
-      return "border border-dashed border-neutral-300 bg-muted/35 hover:bg-muted/60 dark:border-neutral-700";
+      return "border border-dashed border-border bg-surface-low hover:bg-surface";
   }
 }
 
@@ -55,7 +55,7 @@ export function MonthlyCalendarGrid({
   return (
     <div className="rounded-xl border bg-card overflow-x-auto">
       <div className="min-w-[680px]">
-      <div className="grid grid-cols-7 border-b bg-muted/40">
+      <div className="grid grid-cols-7 border-b border-border bg-surface-low">
         {WEEKDAY_HEADERS.map((label) => (
           <div
             key={label}
@@ -85,8 +85,8 @@ export function MonthlyCalendarGrid({
               key={dateKey}
               className={cn(
                 "min-h-36 border-b border-r last:border-r-0 p-2 flex flex-col gap-1.5 transition-colors",
-                !inCurrentMonth && "bg-muted/20 text-muted-foreground",
-                isToday && "bg-accent/25 ring-1 ring-inset ring-foreground/25"
+                !inCurrentMonth && "bg-surface-low/70 text-muted-foreground",
+                isToday && "bg-surface/40 ring-1 ring-inset ring-primary/25"
               )}
             >
               <div className="flex items-center justify-between gap-1">
@@ -105,8 +105,8 @@ export function MonthlyCalendarGrid({
                   </span>
                   {conflictCount >= 2 && (
                     <Badge
-                      variant="outline"
-                      className="h-4 px-1.5 text-[10px] border-amber-400 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                      variant="warning"
+                      className="h-4 px-1.5 text-[10px]"
                     >
                       <AlertTriangle className="size-2.5" />
                       {conflictCount} planned

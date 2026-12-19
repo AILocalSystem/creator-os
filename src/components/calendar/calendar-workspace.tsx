@@ -267,7 +267,7 @@ export function CalendarWorkspace({
         </div>
       </div>
 
-      <div className="rounded-lg border bg-muted/40 px-3.5 py-2.5 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-xl border border-border bg-card px-4 py-3 text-xs text-muted-foreground flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
           <ShieldAlert className="size-4 shrink-0 text-foreground" />
           <span>
@@ -280,7 +280,7 @@ export function CalendarWorkspace({
             type="button"
             size="xs"
             variant="outline"
-            className="border-amber-400 text-amber-900 dark:text-amber-200"
+            className="border-warning-border bg-warning-surface text-warning-text hover:bg-warning-surface"
             onClick={() => updateUrlParams({ view: "agenda", status: "overdue" })}
           >
             <AlertTriangle className="size-3" />
@@ -332,7 +332,7 @@ export function CalendarWorkspace({
             <CardContent className="flex flex-col gap-3 min-w-0">
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 {/* Planned vs Published */}
-                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 min-w-0">
                   <span className="text-[11px] font-medium text-muted-foreground">
                     Planned vs. Published
                   </span>
@@ -377,7 +377,7 @@ export function CalendarWorkspace({
                 </div>
 
                 {/* Source & Experiments */}
-                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-1.5">
                     <span className="text-[11px] font-medium text-muted-foreground">
                       Source &amp; Experiments
@@ -403,7 +403,7 @@ export function CalendarWorkspace({
                           key={exp.masterContentId}
                           type="button"
                           onClick={() => setSelectedItemId(exp.masterContentId)}
-                          className="rounded-md border bg-background/80 p-2 text-left flex flex-col gap-1 hover:bg-muted/50 transition-colors cursor-pointer min-w-0"
+                          className="rounded-md border border-border bg-card p-2 text-left flex flex-col gap-1 hover:bg-surface-high/50 transition-colors cursor-pointer min-w-0"
                         >
                           <div className="flex flex-wrap items-center justify-between gap-1">
                             <span className="text-[11px] font-medium text-foreground line-clamp-1 break-words">
@@ -428,7 +428,7 @@ export function CalendarWorkspace({
                 </div>
 
                 {/* Main Topic & Format Mix */}
-                <div className="rounded-lg border bg-muted/20 p-3 flex flex-col gap-2 min-w-0">
+                <div className="rounded-lg border border-border bg-surface-low p-3 flex flex-col gap-2 min-w-0">
                   <span className="text-[11px] font-medium text-muted-foreground">
                     Main Topic &amp; Format Mix
                   </span>
@@ -483,7 +483,7 @@ export function CalendarWorkspace({
               {initialData.planningInsights.imbalanceWarnings.length > 0 && (
                 <div
                   role="note"
-                  className="rounded-lg border border-amber-300/80 bg-amber-50/60 p-3 text-xs text-amber-950 flex flex-col gap-1.5 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
+                  className="rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text flex flex-col gap-1.5"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="font-medium flex items-center gap-1.5">
@@ -514,8 +514,8 @@ export function CalendarWorkspace({
           role="status"
           className={
             statusNotice.tone === "warning"
-              ? "rounded-lg border border-amber-400 bg-amber-50/70 px-3.5 py-2.5 text-xs text-amber-950 flex items-center justify-between gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200"
-              : "rounded-lg border border-emerald-300 bg-emerald-50/70 px-3.5 py-2.5 text-xs text-emerald-900 flex items-center justify-between gap-2 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200"
+              ? "rounded-lg border border-warning-border bg-warning-surface px-3.5 py-2.5 text-xs text-warning-text flex items-center justify-between gap-2"
+              : "rounded-lg border border-success-border bg-success-surface px-3.5 py-2.5 text-xs text-success-text flex items-center justify-between gap-2"
           }
         >
           <span className="flex items-center gap-2">

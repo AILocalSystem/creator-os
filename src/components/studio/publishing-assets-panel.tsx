@@ -154,7 +154,7 @@ export function PublishingAssetsPanel({
 
       <CardContent className="flex flex-col gap-4">
         {confirmMode === "unsaved_script" && (
-          <div className="rounded-md border border-amber-400/60 bg-amber-50/70 p-2.5 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-2.5 text-xs text-warning-text flex flex-col gap-2">
             <span>
               You have unsaved script or brief edits. Save your draft first so the regenerated captions reflect your latest script?
               {hasEditedCaptions
@@ -198,7 +198,7 @@ export function PublishingAssetsPanel({
         )}
 
         {confirmMode === "overwrite_edited" && (
-          <div className="rounded-md border border-amber-400/60 bg-amber-50/70 p-2.5 text-xs text-amber-950 flex flex-col gap-2 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-warning-border bg-warning-surface p-2.5 text-xs text-warning-text flex flex-col gap-2">
             <span>
               Caption or alternative caption has manual edits. Replace them with newly generated AI captions? Your CTA, keywords, hashtags, and pinned comment will stay intact.
             </span>

@@ -167,7 +167,7 @@ function QuickIdeaDialogBody({
         role="dialog"
         aria-modal="true"
         aria-labelledby="quick-idea-dialog-title"
-        className="w-full max-w-lg rounded-xl border bg-background p-6 shadow-xl max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-lg rounded-xl border border-border bg-card p-6 shadow-sm max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-start justify-between gap-3">
@@ -228,7 +228,7 @@ function QuickIdeaDialogBody({
               </Select>
             </div>
           ) : scopedAccounts[0] ? (
-            <div className="flex items-center justify-between text-xs rounded-lg border bg-muted/35 px-3 py-2">
+            <div className="flex items-center justify-between text-xs rounded-lg border border-border bg-surface-low px-3 py-2">
               <span className="text-muted-foreground">Account</span>
               <Badge variant="outline" className="font-mono">
                 @{scopedAccounts[0].username}
@@ -343,7 +343,7 @@ function QuickIdeaDialogBody({
             )}
           </div>
 
-          <div className="rounded-lg border p-3 flex flex-col gap-3 bg-muted/25">
+          <div className="rounded-lg border border-border p-3 flex flex-col gap-3 bg-surface-low">
             <label className="inline-flex items-center gap-2 text-xs font-medium cursor-pointer select-none">
               <input
                 type="checkbox"

@@ -269,9 +269,9 @@ export function AnalyzeCommentsTrigger({
           aria-modal="true"
           aria-labelledby="analyze-comments-modal-title"
         >
-          <div className="w-full max-w-xl rounded-xl border bg-card text-card-foreground shadow-lg">
+          <div className="w-full max-w-xl rounded-xl border border-border bg-card text-card-foreground shadow-sm">
             {/* Header */}
-            <div className="flex items-start justify-between gap-4 border-b px-5 py-4">
+            <div className="flex items-start justify-between gap-4 border-b border-border px-5 py-4">
               <div className="flex flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
                   <h2 id="analyze-comments-modal-title" className="text-base font-semibold">
@@ -298,14 +298,14 @@ export function AnalyzeCommentsTrigger({
             {/* Body */}
             <div className="flex flex-col gap-4 p-5">
               {phase === "loading_summary" && (
-                <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-4 text-sm text-muted-foreground">
+                <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-low p-4 text-sm text-muted-foreground">
                   <Loader2 className="size-4 animate-spin" />
                   <span>Checking unanalyzed comments for @{username}…</span>
                 </div>
               )}
 
               {phase === "error" && (
-                <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3.5 text-sm text-destructive">
+                <div className="flex items-start gap-2 rounded-lg border border-destructive-border bg-destructive-surface p-3.5 text-sm text-destructive">
                   <XCircle className="mt-0.5 size-4 shrink-0" />
                   <div className="flex flex-col gap-2">
                     <span>{errorMessage ?? "Unable to run comment analysis."}</span>
@@ -324,7 +324,7 @@ export function AnalyzeCommentsTrigger({
               {(phase === "ready" || phase === "running" || phase === "completed") && summary && (
                 <>
                   {/* Counts strip */}
-                  <div className="grid grid-cols-3 gap-3 rounded-lg border bg-muted/30 p-3 text-xs">
+                  <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-surface-low p-3 text-xs">
                     <div>
                       <div className="text-muted-foreground">Eligible Unanalyzed</div>
                       <div className="mt-0.5 font-mono text-base font-semibold text-foreground">
@@ -361,7 +361,7 @@ export function AnalyzeCommentsTrigger({
                         <span className="text-xs font-medium text-muted-foreground">
                           Batch Size
                         </span>
-                        <div className="grid grid-cols-3 gap-1.5 rounded-lg border bg-muted/40 p-1">
+                        <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-border bg-surface p-1">
                           {ANALYSIS_BATCH_SIZES.map((sizeOption) => {
                             const selected = batchSize === sizeOption;
                             return (
@@ -371,7 +371,7 @@ export function AnalyzeCommentsTrigger({
                                 onClick={() => setBatchSize(sizeOption)}
                                 className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
                                   selected
-                                    ? "bg-background text-foreground ring-1 ring-border shadow-xs"
+                                    ? "bg-card text-foreground ring-1 ring-border"
                                     : "text-muted-foreground hover:text-foreground"
                                 }`}
                               >
@@ -382,7 +382,7 @@ export function AnalyzeCommentsTrigger({
                         </div>
                       </div>
 
-                      <div className="rounded-lg border bg-muted/20 p-3 text-xs text-muted-foreground flex flex-col gap-1.5">
+                      <div className="rounded-lg border border-border bg-surface-low p-3 text-xs text-muted-foreground flex flex-col gap-1.5">
                         <p className="text-foreground">
                           Ready to analyze up to{" "}
                           <span className="font-mono font-semibold">{effectiveBatchCount}</span> of{" "}
@@ -412,7 +412,7 @@ export function AnalyzeCommentsTrigger({
 
                   {/* Running progress state */}
                   {phase === "running" && stats && (
-                    <div className="flex flex-col gap-3 rounded-lg border bg-muted/30 p-3.5">
+                    <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface-low p-3.5">
                       <div className="flex items-center justify-between text-xs">
                         <span className="flex items-center gap-1.5 font-medium">
                           <Loader2 className="size-3.5 animate-spin" />
@@ -444,7 +444,7 @@ export function AnalyzeCommentsTrigger({
                   {phase === "completed" && stats && (
                     <div className="flex flex-col gap-3">
                       {stats.quotaExhausted && (
-                        <div className="flex items-start gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-800 dark:text-amber-300">
+                        <div className="flex items-start gap-2 rounded-lg border border-warning-border bg-warning-surface p-3 text-xs text-warning-text">
                           <AlertTriangle className="mt-0.5 size-4 shrink-0" />
                           <div className="flex flex-col gap-1">
                             <span className="font-semibold">
@@ -461,7 +461,7 @@ export function AnalyzeCommentsTrigger({
                       )}
 
                       {!stats.quotaExhausted && stats.failed === 0 && (
-                        <div className="flex items-start gap-2 rounded-lg border border-emerald-600/30 bg-emerald-500/10 p-3 text-xs text-emerald-800 dark:text-emerald-300">
+                        <div className="flex items-start gap-2 rounded-lg border border-success-border bg-success-surface p-3 text-xs text-success-text">
                           <CheckCircle2 className="mt-0.5 size-4 shrink-0" />
                           <span>
                             Batch complete — {stats.analyzed} analyzed, {stats.leadsCreated} lead
@@ -471,7 +471,7 @@ export function AnalyzeCommentsTrigger({
                         </div>
                       )}
 
-                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-lg border p-3 text-xs">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 rounded-lg border border-border bg-card p-3 text-xs">
                         <div>
                           <div className="text-muted-foreground">Total Eligible</div>
                           <div className="font-mono font-semibold">{stats.totalEligible}</div>
@@ -511,7 +511,7 @@ export function AnalyzeCommentsTrigger({
                       </div>
 
                       {stats.failedItems.length > 0 && (
-                        <div className="flex flex-col gap-2 rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-xs">
+                        <div className="flex flex-col gap-2 rounded-lg border border-destructive-border bg-destructive-surface p-3 text-xs">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-destructive">
                               {stats.failedItems.length} comment
@@ -550,7 +550,7 @@ export function AnalyzeCommentsTrigger({
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-end gap-2 border-t px-5 py-3">
+            <div className="flex items-center justify-end gap-2 rounded-b-xl border-t border-border bg-surface-low/80 px-5 py-3">
               {phase === "ready" && (
                 <>
                   <Button size="sm" variant="ghost" onClick={closeModal}>

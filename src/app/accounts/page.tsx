@@ -80,12 +80,12 @@ export default async function AccountsPage(props: PageProps<"/accounts">) {
   const now = new Date();
 
   return (
-    <div className="flex flex-col gap-6 max-w-2xl">
+    <div className="flex flex-col gap-6 max-w-3xl">
       <WorkspaceScopeBanner />
-      <h1 className="text-2xl font-semibold">Instagram</h1>
+      <h1 className="text-2xl font-semibold tracking-[-0.02em]">Instagram</h1>
 
       {errorCode && (
-        <div className="text-sm rounded-md border border-destructive/50 p-3 text-destructive">
+        <div className="text-sm rounded-xl border border-destructive-border bg-destructive-surface p-3.5 text-destructive">
           {ERROR_MESSAGES[errorCode] ?? "We couldn't connect your Instagram account. Please try again."}
         </div>
       )}

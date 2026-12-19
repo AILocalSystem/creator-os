@@ -50,14 +50,10 @@ export interface SerializedInstagramAccount {
 
 const STATUS_BADGE_CONFIG: Record<
   EffectiveAccountStatus,
-  { label: string; variant: "secondary" | "destructive" | "outline"; className?: string }
+  { label: string; variant: "success" | "warning" | "destructive" | "outline"; className?: string }
 > = {
-  connected: { label: "Connected", variant: "secondary" },
-  expiring_soon: {
-    label: "Expiring soon",
-    variant: "outline",
-    className: "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400",
-  },
+  connected: { label: "Connected", variant: "success" },
+  expiring_soon: { label: "Expiring soon", variant: "warning" },
   expired: { label: "Expired", variant: "destructive" },
   disconnected: { label: "Disconnected", variant: "outline" },
   error: { label: "Error", variant: "destructive" },
@@ -66,7 +62,7 @@ const STATUS_BADGE_CONFIG: Record<
 function renderStatusNotice(account: SerializedInstagramAccount) {
   if (account.isDemo) {
     return (
-      <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
+      <div className="text-xs rounded-lg border border-warning-border bg-warning-surface p-3 text-warning-text">
         Sample demo profile for exploring Creator OS workflows. Live Instagram sync and AI analysis runs are disabled on demo profiles.
       </div>
     );
@@ -76,7 +72,7 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
 
   if (account.effectiveStatus === "expired") {
     return (
-      <div className="text-xs rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-destructive">
+      <div className="text-xs rounded-lg border border-destructive-border bg-destructive-surface p-3 text-destructive">
         {expiryText
           ? `Access token expired on ${expiryText}. Reconnect Instagram to resume syncing.`
           : "Instagram authorization has expired. Reconnect Instagram to resume syncing."}
@@ -92,7 +88,7 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
           ? `in ${account.daysUntilExpiry} days`
           : "soon";
     return (
-      <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
+      <div className="text-xs rounded-lg border border-warning-border bg-warning-surface p-3 text-warning-text">
         Access token expires {daysText}
         {expiryText ? ` (${expiryText})` : ""}. Reconnect soon to prevent sync interruption.
       </div>
@@ -101,7 +97,7 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
 
   if (account.effectiveStatus === "disconnected") {
     return (
-      <div className="text-xs rounded-md border p-2.5 text-muted-foreground">
+      <div className="text-xs rounded-lg border border-border bg-surface-low p-3 text-muted-foreground">
         {account.issue === "missing_token"
           ? "No stored Instagram access token found. Connect Instagram to enable live syncing."
           : "This account is disconnected. Reconnect Instagram to resume syncing."}
@@ -111,7 +107,7 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
 
   if (account.effectiveStatus === "error") {
     return (
-      <div className="text-xs rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-destructive">
+      <div className="text-xs rounded-lg border border-destructive-border bg-destructive-surface p-3 text-destructive">
         Account connection reported an error. Try syncing again or reconnect Instagram.
       </div>
     );
@@ -121,17 +117,8 @@ function renderStatusNotice(account: SerializedInstagramAccount) {
 }
 
 function renderSyncRunBadge(status: string) {
-  if (status === "success") return <Badge variant="secondary">Success</Badge>;
-  if (status === "partial") {
-    return (
-      <Badge
-        variant="outline"
-        className="border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-      >
-        Partial
-      </Badge>
-    );
-  }
+  if (status === "success") return <Badge variant="success">Success</Badge>;
+  if (status === "partial") return <Badge variant="warning">Partial</Badge>;
   if (status === "error") return <Badge variant="destructive">Failed</Badge>;
   return <Badge variant="outline">Running</Badge>;
 }
@@ -188,16 +175,11 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
           )}
           {!account.isDemo && (
             account.hasInsightsPermission ? (
-              <Badge
-                variant="outline"
-                className="border-emerald-300 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-300"
-              >
-                Insights Enabled
-              </Badge>
+              <Badge variant="success">Insights Enabled</Badge>
             ) : (
               <Badge
-                variant="outline"
-                className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300 max-w-full whitespace-normal text-left h-auto py-0.5"
+                variant="warning"
+                className="max-w-full whitespace-normal text-left h-auto py-0.5"
               >
                 Insights Permission Missing — Reconnect Instagram
               </Badge>
@@ -208,7 +190,9 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
       <CardContent className="flex flex-col gap-3">
         <div className="text-sm text-muted-foreground flex flex-col gap-0.5">
           <span>Profile type: {account.accountType ?? "Creator"}</span>
-          <span>Instagram ID: {account.platformAccountId}</span>
+          <span>
+            Instagram ID: <span className="font-mono">{account.platformAccountId}</span>
+          </span>
           {!account.isDemo && account.tokenExpiresAt && account.effectiveStatus === "connected" && (
             <span>Connection valid until: {formatIstTimestamp(account.tokenExpiresAt)}</span>
           )}
@@ -217,13 +201,13 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
         {renderStatusNotice(account)}
 
         {!account.isDemo && !account.hasInsightsPermission && account.effectiveStatus === "connected" && (
-          <div className="text-xs rounded-md border border-amber-500/40 bg-amber-500/10 p-2.5 text-amber-800 dark:text-amber-300">
+          <div className="text-xs rounded-lg border border-warning-border bg-warning-surface p-3 text-warning-text">
             Instagram Insights permission isn&apos;t enabled yet. Reconnect Instagram to fetch live views, reach, shares, saves, and watch time.
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="rounded-lg border border-border bg-surface-low p-3 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">Sync History</span>
               {account.lastSyncRun ? renderSyncRunBadge(account.lastSyncRun.status) : null}
@@ -248,7 +232,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
             )}
           </div>
 
-          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+          <div className="rounded-lg border border-border bg-surface-low p-3 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">Last Comment Analysis</span>
               {account.lastAnalysisRun ? renderSyncRunBadge(account.lastAnalysisRun.status) : null}
@@ -268,7 +252,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
                   <span
                     className={
                       account.lastAnalysisRun.status === "partial"
-                        ? "text-amber-700 dark:text-amber-400"
+                        ? "text-warning-text"
                         : "text-destructive"
                     }
                   >
@@ -285,7 +269,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
             )}
           </div>
 
-          <div className="rounded-md border bg-muted/30 p-2.5 text-xs flex flex-col gap-1">
+          <div className="rounded-lg border border-border bg-surface-low p-3 text-xs flex flex-col gap-1">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">Last Insights</span>
               {account.lastInsightsRun ? renderSyncRunBadge(account.lastInsightsRun.status) : null}
@@ -373,7 +357,7 @@ export function InstagramAccountCard({ account }: { account: SerializedInstagram
         </div>
 
         {analysisCompleted && (
-          <div className="text-sm rounded-md border border-emerald-500/30 bg-emerald-500/5 p-3 flex flex-col gap-1.5">
+          <div className="text-sm rounded-lg border border-success-border bg-success-surface text-success-text p-3 flex flex-col gap-1.5">
             <span>
               Analyzed {analysisCompleted.analyzed} comment
               {analysisCompleted.analyzed === 1 ? "" : "s"}

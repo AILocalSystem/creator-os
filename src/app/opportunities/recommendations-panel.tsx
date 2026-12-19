@@ -76,22 +76,19 @@ const SKIPPED_REASON_MESSAGE: Record<
 
 const CONFIDENCE_META: Record<
   RecommendationConfidenceLevel,
-  { label: string; className: string }
+  { label: string; variant: "success" | "secondary" | "warning" }
 > = {
   strong: {
     label: "Strong Evidence",
-    className:
-      "border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200",
+    variant: "success",
   },
   moderate: {
     label: "Moderate Evidence",
-    className:
-      "border-border bg-secondary text-secondary-foreground",
+    variant: "secondary",
   },
   limited: {
     label: "Limited Performance History",
-    className:
-      "border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200",
+    variant: "warning",
   },
 };
 
@@ -118,8 +115,8 @@ function ConfidenceBadge({ level }: { level: RecommendationConfidenceLevel }) {
   const meta = CONFIDENCE_META[level] ?? CONFIDENCE_META.limited;
   return (
     <Badge
-      variant="outline"
-      className={`whitespace-normal text-left h-auto py-0.5 max-w-full ${meta.className}`}
+      variant={meta.variant}
+      className="whitespace-normal text-left h-auto py-0.5 max-w-full"
     >
       {meta.label}
     </Badge>
@@ -386,7 +383,7 @@ export function RecommendationsPanel({
 
   return (
     <div className="flex flex-col gap-4 min-w-0">
-      <div className="flex flex-col gap-3 rounded-xl border bg-muted/20 p-3 sm:p-4">
+      <div className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3 sm:p-4">
         <div className="flex flex-wrap items-center justify-between gap-3 min-w-0">
           <div className="flex flex-col gap-1 min-w-0">
             <h2 className="text-sm font-semibold text-foreground break-words">
@@ -418,7 +415,7 @@ export function RecommendationsPanel({
           </Button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label={`Ideas filter for @${accountUsername}`}>
+        <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-0.5 w-fit" role="tablist" aria-label={`Ideas filter for @${accountUsername}`}>
           {tabs.map((tab) => {
             const isActive = activeTab === tab.key;
             return (
@@ -427,15 +424,15 @@ export function RecommendationsPanel({
                 type="button"
                 role="tab"
                 aria-selected={isActive}
-                size="sm"
-                variant={isActive ? "secondary" : "ghost"}
+                size="xs"
+                variant={isActive ? "outline" : "ghost"}
                 onClick={() => setActiveTab(tab.key)}
                 className="h-auto py-1 px-2.5 text-xs whitespace-normal"
               >
                 {tab.label}
                 <Badge
-                  variant={isActive ? "default" : "outline"}
-                  className="ml-1 font-mono text-[10px] h-4 px-1.5"
+                  variant={isActive ? "default" : "secondary"}
+                  className="ml-0.5 font-mono text-[10px] h-4 px-1.5"
                 >
                   {tab.count}
                 </Badge>
@@ -446,7 +443,7 @@ export function RecommendationsPanel({
       </div>
 
       {generationFeedback?.type === "skipped" && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50/70 px-3 py-2 text-xs text-amber-950 dark:border-amber-800 dark:bg-amber-950/30 dark:text-amber-200 flex items-start gap-2">
+        <div className="rounded-lg border border-warning-border bg-warning-surface px-3 py-2.5 text-xs text-warning-text flex items-start gap-2">
           <AlertTriangle className="size-4 shrink-0 mt-0.5" />
           <span className="leading-relaxed">
             {SKIPPED_REASON_MESSAGE[generationFeedback.reason]}
@@ -455,7 +452,7 @@ export function RecommendationsPanel({
       )}
 
       {generationFeedback?.type === "success" && (
-        <div className="rounded-lg border bg-muted/40 px-3 py-2 text-xs text-foreground flex items-start gap-2">
+        <div className="rounded-lg border border-border bg-surface-low px-3 py-2.5 text-xs text-foreground flex items-start gap-2">
           <Info className="size-4 shrink-0 mt-0.5 text-muted-foreground" />
           <span className="leading-relaxed">
             {generationFeedback.newCount > 0 &&
@@ -483,7 +480,7 @@ export function RecommendationsPanel({
       {savedNotice && (
         <div
           role="status"
-          className="rounded-lg border border-emerald-300 bg-emerald-50/70 px-3 py-2 text-xs text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/30 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-2"
+          className="rounded-lg border border-success-border bg-success-surface px-3 py-2.5 text-xs text-success-text flex flex-wrap items-center justify-between gap-2"
         >
           <span className="break-words">
             Saved <strong>{savedNotice.topic}</strong> to Content Studio (now under the Saved to Studio tab).
@@ -583,8 +580,8 @@ export function RecommendationsPanel({
                   )}
                   {rec.status === "saved" && (
                     <Badge
-                      variant="outline"
-                      className="border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200 whitespace-normal text-left h-auto py-0.5"
+                      variant="success"
+                      className="whitespace-normal text-left h-auto py-0.5"
                     >
                       Saved to Studio
                     </Badge>
@@ -689,14 +686,14 @@ export function RecommendationsPanel({
               )}
 
               {/* Observed Evidence — Strictly Separated From AI Suggestions */}
-              <section className="flex flex-col gap-3 rounded-lg border bg-muted/25 p-3 sm:p-4 min-w-0">
+              <section className="flex flex-col gap-3 rounded-lg border border-border bg-surface-low p-3 sm:p-4 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
                   <Database className="size-3.5 shrink-0" />
                   <span>Observed Evidence — Never Invented</span>
                 </div>
 
                 {/* Signal 1: Audience Demand */}
-                <div className="flex flex-col gap-2.5 rounded-md border bg-background p-3 min-w-0">
+                <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold text-foreground">
                       1. Audience Demand Evidence
@@ -768,7 +765,7 @@ export function RecommendationsPanel({
                 </div>
 
                 {/* Signal 2: Past Content Performance */}
-                <div className="flex flex-col gap-2.5 rounded-md border bg-background p-3 min-w-0">
+                <div className="flex flex-col gap-2.5 rounded-lg border border-border bg-card p-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold text-foreground">
                       2. Past Content Performance Evidence
@@ -784,7 +781,7 @@ export function RecommendationsPanel({
                   </div>
 
                   {showLimitedPerfBanner && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50/60 px-2.5 py-2 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/25 dark:text-amber-200 leading-relaxed">
+                    <div className="rounded-lg border border-warning-border bg-warning-surface px-2.5 py-2 text-xs text-warning-text leading-relaxed">
                       <span className="font-medium">
                         Limited past performance history:{" "}
                       </span>
@@ -854,7 +851,7 @@ export function RecommendationsPanel({
                       </div>
 
                       {perf.outlierWarning && (
-                        <div className="rounded-md border border-amber-200 bg-amber-50/60 px-2.5 py-1.5 text-xs text-amber-950 dark:border-amber-900 dark:bg-amber-950/25 dark:text-amber-200 flex items-start gap-2">
+                        <div className="rounded-lg border border-warning-border bg-warning-surface px-2.5 py-1.5 text-xs text-warning-text flex items-start gap-2">
                           <AlertTriangle className="size-3.5 shrink-0 mt-0.5" />
                           <span className="leading-relaxed break-words">
                             {perf.outlierWarning}
@@ -897,7 +894,7 @@ export function RecommendationsPanel({
                 </div>
 
                 {/* Signal 3: Business Enquiry Evidence */}
-                <div className="flex flex-col gap-2 rounded-md border bg-background p-3 min-w-0">
+                <div className="flex flex-col gap-2 rounded-lg border border-border bg-card p-3 min-w-0">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-xs font-semibold text-foreground">
                       3. Business Enquiry Evidence
@@ -950,8 +947,8 @@ export function RecommendationsPanel({
               </section>
 
               {/* Creator OS Suggests (AI Creative Suggestion — Not Observed Fact) */}
-              <section className="flex flex-col gap-3 rounded-md border-l-2 border-indigo-600 bg-indigo-50/40 p-3 sm:p-4 text-sm dark:border-indigo-400 dark:bg-indigo-950/20 min-w-0">
-                <div className="text-[11px] font-semibold uppercase tracking-wide text-indigo-900 dark:text-indigo-200">
+              <section className="flex flex-col gap-3 rounded-r-lg border-l-2 border-ai-accent bg-ai-surface/65 p-3 sm:p-4 text-sm min-w-0">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-ai-accent">
                   Creator OS Suggests (Creative Suggestion — Not Observed Fact)
                 </div>
 
@@ -1011,9 +1008,9 @@ export function RecommendationsPanel({
                 </div>
 
                 {rec.experiment && (
-                  <div className="mt-1 rounded-md border border-indigo-200/80 bg-background/80 p-3 flex flex-col gap-2 text-xs dark:border-indigo-900/70 min-w-0">
+                  <div className="mt-1 rounded-lg border border-ai-accent/25 bg-card/90 p-3 flex flex-col gap-2 text-xs min-w-0">
                     <div className="flex items-center gap-1.5 font-semibold text-foreground">
-                      <FlaskConical className="size-3.5 shrink-0 text-indigo-600 dark:text-indigo-400" />
+                      <FlaskConical className="size-3.5 shrink-0 text-ai-accent" />
                       <span>Suggested Creative Experiment</span>
                     </div>
                     <div className="leading-relaxed break-words">

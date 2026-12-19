@@ -191,7 +191,7 @@ export default async function OpportunitiesPage() {
       {/* Page Header + 3 Independent Signal Readiness Cards */}
       <section className="flex flex-col gap-5 min-w-0">
         <div className="flex flex-col gap-1.5">
-          <h1 className="text-2xl font-semibold tracking-tight">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">
             Next Content Ideas
           </h1>
           <p className="text-sm text-muted-foreground max-w-2xl leading-relaxed">
@@ -294,7 +294,7 @@ export default async function OpportunitiesPage() {
 
         <div className="flex flex-col gap-6 min-w-0">
           {accountData.length === 0 && (
-            <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+            <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
               <span>No Instagram account connected in this workspace yet.</span>
               <Link href="/accounts" className="underline underline-offset-2 text-foreground font-medium">
                 Go to Instagram Setup →
@@ -317,14 +317,14 @@ export default async function OpportunitiesPage() {
       {/* Audience Demand (Deterministic Evidence View) */}
       <section className="flex flex-col gap-6 min-w-0">
         <div className="flex flex-col gap-1">
-          <h2 className="text-2xl font-semibold">Audience Demand</h2>
+          <h2 className="text-xl font-semibold tracking-[-0.01em]">Audience Demand</h2>
           <p className="text-sm text-muted-foreground">
             Ranked from recurring questions and requests in your real audience
             comments, alongside a separate snapshot of past post performance.
           </p>
         </div>
         {accountData.every(({ demands }) => demands.length === 0) && (
-          <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
             <span>No audience demands detected yet — sync and analyze comments first.</span>
             <div className="flex flex-wrap gap-3 text-xs font-medium text-foreground">
               <Link href="/accounts" className="underline underline-offset-2">
@@ -361,9 +361,9 @@ export default async function OpportunitiesPage() {
 
       {/* Content Opportunities (Preserved Legacy Evidence View) */}
       <section className="flex flex-col gap-6 min-w-0">
-        <h2 className="text-2xl font-semibold">Topic Signals</h2>
+        <h2 className="text-xl font-semibold tracking-[-0.01em]">Topic Signals</h2>
         {opportunities.length === 0 && (
-          <div className="rounded-lg border p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
+          <div className="rounded-xl border border-border bg-card p-4 text-sm text-muted-foreground flex flex-wrap items-center justify-between gap-3">
             <span>No topic signals detected yet — sync and analyze comments first.</span>
             <div className="flex flex-wrap gap-3 text-xs font-medium text-foreground">
               <Link href="/accounts" className="underline underline-offset-2">
@@ -456,7 +456,7 @@ function PublishedPerformanceContextPanel({
   const { baseline, byPillar, byDemandKey, linkedPostsWithMetricsCount } = context;
 
   return (
-    <Card size="sm" className="bg-muted/20 min-w-0">
+    <Card size="sm" className="bg-surface-low min-w-0">
       <CardContent className="pt-3 pb-3 min-w-0">
         <details open={linkedPostsWithMetricsCount > 0}>
           <summary className="cursor-pointer list-none flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -495,26 +495,26 @@ function PublishedPerformanceContextPanel({
             ) : (
               <>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                  <div className="rounded-md border bg-background p-2 min-w-0">
+                  <div className="rounded-lg border border-border bg-card p-2.5 min-w-0">
                     <div className="text-muted-foreground">Baseline Avg Views</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {formatMetricNum(baseline.avgViews)}
                     </div>
                   </div>
-                  <div className="rounded-md border bg-background p-2 min-w-0">
+                  <div className="rounded-lg border border-border bg-card p-2.5 min-w-0">
                     <div className="text-muted-foreground">Median Engagement Rate</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {formatMetricPct(baseline.medianErByReach)}
                     </div>
                     <div className="text-[10px] text-muted-foreground">by reach</div>
                   </div>
-                  <div className="rounded-md border bg-background p-2 min-w-0">
+                  <div className="rounded-lg border border-border bg-card p-2.5 min-w-0">
                     <div className="text-muted-foreground">Median Save Rate</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {formatMetricPct(baseline.medianSaveRateByReach, 2)}
                     </div>
                   </div>
-                  <div className="rounded-md border bg-background p-2 min-w-0">
+                  <div className="rounded-lg border border-border bg-card p-2.5 min-w-0">
                     <div className="text-muted-foreground">Business Enquiries</div>
                     <div className="font-mono font-semibold text-sm tabular-nums">
                       {baseline.totalAttributedLeads}
@@ -554,7 +554,7 @@ function PublishedPerformanceContextPanel({
                       {byDemandKey.slice(0, 5).map((d) => (
                         <div
                           key={d.demandKey}
-                          className="rounded-md border bg-background px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 min-w-0"
+                          className="rounded-lg border border-border bg-card px-2.5 py-1.5 flex flex-wrap items-center justify-between gap-2 min-w-0"
                         >
                           <span className="text-xs font-medium text-foreground break-words">
                             {formatDemandSlugLabel(d.demandKey)}
@@ -621,11 +621,11 @@ function AudienceDemandCard({
             </Badge>
           ))}
         </div>
-        <div className="min-w-0">
-          <div className="text-xs text-muted-foreground mb-1">
+        <div className="rounded-lg bg-surface-low border border-border/70 p-3 min-w-0">
+          <div className="text-xs font-medium text-muted-foreground mb-2">
             Representative comments
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-2">
             {demand.representativeComments.map((c) => (
               <div
                 key={c.interactionId}

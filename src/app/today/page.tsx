@@ -72,11 +72,11 @@ export default async function TodayPage(props: PageProps<"/today">) {
 
   return (
     <div className="flex flex-col gap-8">
-      <div>
+      <div className="flex flex-col gap-5">
         <WorkspaceScopeBanner />
-        <div className="flex flex-wrap items-center justify-between gap-4">
-          <div>
-            <h1 className="text-2xl font-semibold">Today</h1>
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex flex-col gap-1">
+            <h1 className="text-2xl font-semibold tracking-[-0.02em]">Today</h1>
             <p className="text-sm text-muted-foreground">
               {counts.business} potential clients · {counts.teaching} teaching inquiries · {counts.webinar} webinar inquiries ·{" "}
               {counts.meaningfulCommunity} community members · {counts.contentOpportunities} strong content ideas ·{" "}
@@ -91,12 +91,39 @@ export default async function TodayPage(props: PageProps<"/today">) {
             />
           )}
         </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          <div className="rounded-xl border border-border bg-card px-4 py-3 flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">Potential Clients</span>
+            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {counts.business}
+            </span>
+          </div>
+          <div className="rounded-xl border border-border bg-card px-4 py-3 flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">Community</span>
+            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {counts.meaningfulCommunity}
+            </span>
+          </div>
+          <div className="rounded-xl border border-border bg-card px-4 py-3 flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">Content Ideas</span>
+            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {counts.contentOpportunities}
+            </span>
+          </div>
+          <div className="rounded-xl border border-border bg-card px-4 py-3 flex flex-col gap-1">
+            <span className="text-xs font-medium text-muted-foreground">Needs Attention</span>
+            <span className="font-mono text-2xl font-semibold tabular-nums text-foreground">
+              {attention.length}
+            </span>
+          </div>
+        </div>
       </div>
 
       <section id="enquiries" className="flex flex-col gap-3 scroll-mt-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-lg font-semibold">🔥 Business Enquiries</h2>
-          <div className="flex flex-wrap items-center gap-1.5">
+          <h2 className="text-lg font-semibold tracking-[-0.01em]">🔥 Business Enquiries</h2>
+          <div className="inline-flex flex-wrap items-center gap-1 rounded-lg border border-border bg-surface p-0.5">
             {enquiryTabs.map((tab) => {
               const isActive = leadFilter === tab.key;
               return (
@@ -104,14 +131,14 @@ export default async function TodayPage(props: PageProps<"/today">) {
                   key={tab.key}
                   href={tab.href}
                   className={buttonVariants({
-                    size: "sm",
-                    variant: isActive ? "secondary" : "ghost",
+                    size: "xs",
+                    variant: isActive ? "outline" : "ghost",
                   })}
                 >
                   <span>{tab.label}</span>
                   <Badge
-                    variant={isActive ? "default" : "outline"}
-                    className="ml-1 font-mono text-[10px] h-4 px-1.5"
+                    variant={isActive ? "default" : "secondary"}
+                    className="ml-0.5 font-mono text-[10px] h-4 px-1.5"
                   >
                     {tab.count}
                   </Badge>
@@ -196,9 +223,12 @@ export default async function TodayPage(props: PageProps<"/today">) {
                 <span>·</span>
                 <span>{c.platforms.map((p) => formatPlatformLabel(p) || p).join(", ")}</span>
               </div>
-              <div className="flex flex-col gap-1">
+              <div className="flex flex-col gap-1.5">
                 {c.topComments.map((tc, i) => (
-                  <div key={i} className="text-sm flex gap-2">
+                  <div
+                    key={i}
+                    className="text-sm flex items-center gap-2 rounded-lg bg-surface-low px-3 py-2 border border-border/60"
+                  >
                     <Badge variant="outline" className="shrink-0">
                       {formatPlatformLabel(tc.platform) || tc.platform}
                     </Badge>
@@ -225,16 +255,9 @@ export default async function TodayPage(props: PageProps<"/today">) {
               : { href: "/comments?status=analyzed", label: "Review in Comments →" };
 
           return (
-            <div key={i} className="border rounded-md p-3 flex flex-col gap-1.5">
+            <div key={i} className="rounded-xl border border-border bg-card p-4 flex flex-col gap-2">
               <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <Badge
-                  variant={isPartial ? "outline" : "destructive"}
-                  className={
-                    isPartial
-                      ? "border-amber-500/50 bg-amber-500/10 text-amber-700 dark:text-amber-400"
-                      : undefined
-                  }
-                >
+                <Badge variant={isPartial ? "warning" : "destructive"}>
                   {a.reason}
                 </Badge>
                 {a.platform && (
@@ -243,11 +266,11 @@ export default async function TodayPage(props: PageProps<"/today">) {
                   </Badge>
                 )}
                 {a.author && <span>{a.author}</span>}
-                {formattedTimestamp && <span className="ml-auto">{formattedTimestamp}</span>}
+                {formattedTimestamp && <span className="ml-auto font-mono">{formattedTimestamp}</span>}
               </div>
               <p className="text-sm break-words">{a.text}</p>
               <div>
-                <Link href={actionLink.href} className="text-xs underline text-muted-foreground hover:text-foreground">
+                <Link href={actionLink.href} className="text-xs underline underline-offset-2 text-muted-foreground hover:text-foreground">
                   {actionLink.label}
                 </Link>
               </div>

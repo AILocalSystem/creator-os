@@ -68,16 +68,19 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
     <div className="flex flex-col gap-6">
       <div>
         <WorkspaceScopeBanner />
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h1 className="text-2xl font-semibold">Comments</h1>
-          <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <span>{counts.analyzed} analyzed</span>
-            <span>·</span>
-            <span>{counts.pendingAudience} pending analysis</span>
-            <span>·</span>
-            <span>{counts.creatorExcluded} your replies (excluded)</span>
-            <span>·</span>
-            <span>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-2xl font-semibold tracking-[-0.02em]">Comments</h1>
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+            <Badge variant="secondary" className="font-mono tabular-nums">
+              {counts.analyzed} analyzed
+            </Badge>
+            <Badge variant="outline" className="font-mono tabular-nums">
+              {counts.pendingAudience} pending analysis
+            </Badge>
+            <Badge variant="outline" className="font-mono tabular-nums">
+              {counts.creatorExcluded} your replies (excluded)
+            </Badge>
+            <span className="font-mono tabular-nums">
               {counts.shown} shown
               {counts.total > counts.shown ? ` of ${counts.total}` : ""}
             </span>
@@ -151,7 +154,7 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
           </div>
 
           {/* Desktop table */}
-          <div className="hidden md:block">
+          <Card className="hidden md:block py-0 overflow-hidden">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -197,7 +200,7 @@ export default async function CommentsPage(props: PageProps<"/comments">) {
                 })}
               </TableBody>
             </Table>
-          </div>
+          </Card>
         </>
       )}
     </div>

@@ -77,8 +77,9 @@ export function isStrictProductionRuntime(
 }
 
 function resolveSqliteFilePath(databaseUrl: string): string {
-  const relativePath = databaseUrl.slice("file:".length);
-  return path.resolve(/* turbopackIgnore: true */ process.cwd(), "prisma", relativePath);
+  const withoutScheme = databaseUrl.slice("file:".length);
+  const pathPart = withoutScheme.split(/[?#]/)[0] ?? "";
+  return path.resolve(/* turbopackIgnore: true */ process.cwd(), "prisma", pathPart);
 }
 
 function isDevSqliteUrl(databaseUrl: string): boolean {
@@ -142,7 +143,7 @@ export function validateProductionEnv(parsed: CreatorOsEnv): string[] {
     if (appUrl.protocol !== "https:") {
       errors.push("APP_BASE_URL must use https:// in production.");
     }
-    const host = appUrl.hostname.toLowerCase();
+    const host = appUrl.hostname.toLowerCase().replace(/^\[|\]$/g, "");
     if (!host || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1") {
       errors.push("APP_BASE_URL cannot point to localhost or a loopback address in production.");
     }

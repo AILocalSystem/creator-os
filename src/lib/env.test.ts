@@ -97,6 +97,7 @@ test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and pe
     "http://creator.example.com",
     "https://localhost:3000",
     "https://127.0.0.1:3000",
+    "https://[::1]:3000",
     "https://creator.example.com/?foo=bar",
   ]) {
     assert.throws(
@@ -109,7 +110,12 @@ test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and pe
     );
   }
 
-  for (const badDb of ["file::memory:", "file:./test.db", "postgresql://user:pass@host/db"]) {
+  for (const badDb of [
+    "file::memory:",
+    "file:./test.db",
+    "file:./test.db?connection_limit=1",
+    "postgresql://user:pass@host/db",
+  ]) {
     assert.throws(
       () =>
         parseEnv(makeValidProdEnv({ DATABASE_URL: badDb }), {

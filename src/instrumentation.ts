@@ -1,12 +1,13 @@
-import { ensureProductionSqliteConfigured } from "@/lib/db";
-import { env, isStrictProductionRuntime, resolveDatabaseUrl } from "@/lib/env";
-
 /**
  * Next.js server startup hook: runs strict production environment verification
  * and initializes Option A1 SQLite WAL + busy_timeout pragmas before serving requests.
  */
 export async function register(): Promise<void> {
   if (process.env.NEXT_RUNTIME !== "nodejs") return;
+
+  const [{ env, isStrictProductionRuntime, resolveDatabaseUrl }, { ensureProductionSqliteConfigured }] =
+    await Promise.all([import("@/lib/env"), import("@/lib/db")]);
+
   if (!isStrictProductionRuntime()) return;
 
   // Access env to guarantee production schema + secret validation ran at startup.

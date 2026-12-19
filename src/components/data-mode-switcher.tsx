@@ -29,20 +29,18 @@ export function DataModeSwitcher({
   }
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border px-3 py-2 text-xs mb-6 bg-muted/30">
-      <div className="flex flex-wrap items-center gap-2">
+    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card px-4 py-2.5 text-xs mb-6">
+      <div className="flex flex-wrap items-center gap-2 min-w-0">
         {mode === "demo" ? (
           <>
-            <Badge variant="outline" className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300">
-              Demo Mode
-            </Badge>
+            <Badge variant="warning">Demo Mode</Badge>
             <span className="text-muted-foreground">
               Viewing seeded sample dataset. Real creator metrics remain isolated.
             </span>
           </>
         ) : (
           <>
-            <Badge variant="secondary">Real Account View</Badge>
+            <Badge variant="success">Real Account</Badge>
             <span className="text-muted-foreground">
               {realUsernames.length > 0
                 ? `Scoped to ${realUsernames.map((u) => `@${u}`).join(", ")}. Seeded demo data is excluded.`

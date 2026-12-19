@@ -1,6 +1,16 @@
 import path from "node:path";
 import { z } from "zod";
 
+const KNOWN_PLACEHOLDER_SECRETS = new Set([
+  "replace-with-a-random-32-byte-hex-secret",
+  "test-encryption-key-not-for-production",
+  "ci-test-encryption-key-not-for-production-use",
+  "changeme",
+  "secret",
+]);
+
+const MIN_PRODUCTION_TOKEN_KEY_LENGTH = 32;
+
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
   // google (Gemini) is the active provider — see get-provider.ts. anthropic
@@ -33,14 +43,36 @@ const envSchema = z.object({
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
 });
 
+export type CreatorOsEnv = z.infer<typeof envSchema>;
+
 const TEST_DB_URL = "file:./test.db";
 
-export function isTestEnvironment(): boolean {
+export function isTestEnvironment(
+  rawEnv: Record<string, string | undefined> = process.env,
+  argv: readonly string[] = process.argv
+): boolean {
   return (
-    process.env.NODE_ENV === "test" ||
-    Boolean(process.env.NODE_TEST_CONTEXT) ||
-    process.env.CREATOR_OS_TEST_DB === "1" ||
-    process.argv.includes("--test")
+    rawEnv.NODE_ENV === "test" ||
+    Boolean(rawEnv.NODE_TEST_CONTEXT) ||
+    rawEnv.CREATOR_OS_TEST_DB === "1" ||
+    argv.includes("--test")
+  );
+}
+
+export function isNextBuildPhase(
+  rawEnv: Record<string, string | undefined> = process.env
+): boolean {
+  return rawEnv.NEXT_PHASE === "phase-production-build";
+}
+
+export function isStrictProductionRuntime(
+  rawEnv: Record<string, string | undefined> = process.env,
+  argv: readonly string[] = process.argv
+): boolean {
+  return (
+    rawEnv.NODE_ENV === "production" &&
+    !isTestEnvironment(rawEnv, argv) &&
+    !isNextBuildPhase(rawEnv)
   );
 }
 
@@ -54,19 +86,111 @@ function isDevSqliteUrl(databaseUrl: string): boolean {
   return path.basename(resolveSqliteFilePath(databaseUrl)).toLowerCase() === "dev.db";
 }
 
-const rawEnv = isTestEnvironment()
-  ? {
-      ...process.env,
-      DATABASE_URL:
-        !process.env.DATABASE_URL || isDevSqliteUrl(process.env.DATABASE_URL)
-          ? TEST_DB_URL
-          : process.env.DATABASE_URL,
-      TOKEN_ENCRYPTION_KEY:
-        process.env.TOKEN_ENCRYPTION_KEY || "test-encryption-key-not-for-production",
-    }
-  : process.env;
+function isTestSqliteUrl(databaseUrl: string): boolean {
+  if (!databaseUrl.startsWith("file:")) return false;
+  return path.basename(resolveSqliteFilePath(databaseUrl)).toLowerCase() === "test.db";
+}
 
-export const env = envSchema.parse(rawEnv);
+/**
+ * Validates production-only security, persistence, and HTTPS requirements
+ * without ever echoing secret values in thrown errors.
+ */
+export function validateProductionEnv(parsed: CreatorOsEnv): string[] {
+  const errors: string[] = [];
+
+  if (!parsed.DATABASE_URL.startsWith("file:")) {
+    errors.push(
+      "DATABASE_URL must be a persistent SQLite file: URL in production (Option A1)."
+    );
+  } else {
+    const dbTarget = parsed.DATABASE_URL.slice("file:".length).trim();
+    if (!dbTarget || dbTarget === ":memory:" || dbTarget.includes("mode=memory")) {
+      errors.push("DATABASE_URL cannot use an in-memory SQLite database in production.");
+    } else if (isTestSqliteUrl(parsed.DATABASE_URL)) {
+      errors.push("DATABASE_URL cannot point to test.db in production.");
+    }
+  }
+
+  const tokenKey = parsed.TOKEN_ENCRYPTION_KEY?.trim() ?? "";
+  if (!tokenKey) {
+    errors.push("TOKEN_ENCRYPTION_KEY is required in production.");
+  } else if (KNOWN_PLACEHOLDER_SECRETS.has(tokenKey.toLowerCase())) {
+    errors.push("TOKEN_ENCRYPTION_KEY cannot use a placeholder or test value in production.");
+  } else if (tokenKey.length < MIN_PRODUCTION_TOKEN_KEY_LENGTH) {
+    errors.push(
+      `TOKEN_ENCRYPTION_KEY must be at least ${MIN_PRODUCTION_TOKEN_KEY_LENGTH} characters in production.`
+    );
+  }
+
+  if (!parsed.INSTAGRAM_APP_ID?.trim()) {
+    errors.push("INSTAGRAM_APP_ID is required in production.");
+  }
+  if (!parsed.INSTAGRAM_APP_SECRET?.trim()) {
+    errors.push("INSTAGRAM_APP_SECRET is required in production.");
+  }
+
+  if (parsed.AI_PROVIDER === "google" && !parsed.GEMINI_API_KEY?.trim()) {
+    errors.push("GEMINI_API_KEY is required in production when AI_PROVIDER=google.");
+  } else if (parsed.AI_PROVIDER === "anthropic" && !parsed.ANTHROPIC_API_KEY?.trim()) {
+    errors.push("ANTHROPIC_API_KEY is required in production when AI_PROVIDER=anthropic.");
+  } else if (parsed.AI_PROVIDER === "openai" && !parsed.OPENAI_API_KEY?.trim()) {
+    errors.push("OPENAI_API_KEY is required in production when AI_PROVIDER=openai.");
+  }
+
+  try {
+    const appUrl = new URL(parsed.APP_BASE_URL.trim());
+    if (appUrl.protocol !== "https:") {
+      errors.push("APP_BASE_URL must use https:// in production.");
+    }
+    const host = appUrl.hostname.toLowerCase();
+    if (!host || host === "localhost" || host === "127.0.0.1" || host === "0.0.0.0" || host === "::1") {
+      errors.push("APP_BASE_URL cannot point to localhost or a loopback address in production.");
+    }
+    if (appUrl.search || appUrl.hash) {
+      errors.push("APP_BASE_URL must be a clean origin without query parameters or fragments.");
+    }
+  } catch {
+    errors.push("APP_BASE_URL must be a valid https:// URL in production.");
+  }
+
+  return errors;
+}
+
+export function parseEnv(
+  rawEnv: Record<string, string | undefined>,
+  options: { strictProduction?: boolean; argv?: readonly string[] } = {}
+): CreatorOsEnv {
+  const argv = options.argv ?? process.argv;
+  const inTest = isTestEnvironment(rawEnv, argv);
+  const normalizedRaw = inTest
+    ? {
+        ...rawEnv,
+        DATABASE_URL:
+          !rawEnv.DATABASE_URL || isDevSqliteUrl(rawEnv.DATABASE_URL)
+            ? TEST_DB_URL
+            : rawEnv.DATABASE_URL,
+        TOKEN_ENCRYPTION_KEY:
+          rawEnv.TOKEN_ENCRYPTION_KEY || "test-encryption-key-not-for-production",
+      }
+    : rawEnv;
+
+  const parsed = envSchema.parse(normalizedRaw);
+  const strictProduction =
+    options.strictProduction ?? isStrictProductionRuntime(rawEnv, argv);
+
+  if (strictProduction) {
+    const prodErrors = validateProductionEnv(parsed);
+    if (prodErrors.length > 0) {
+      throw new Error(
+        `Invalid production environment configuration:\n- ${prodErrors.join("\n- ")}`
+      );
+    }
+  }
+
+  return parsed;
+}
+
+export const env = parseEnv(process.env);
 
 // Prisma Client resolves relative "file:" SQLite URLs against the generated
 // client's own folder (node_modules/.prisma/client) by default — a known

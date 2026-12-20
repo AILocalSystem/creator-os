@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwnerSession } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { db } from "@/lib/db";
@@ -77,6 +78,7 @@ function safeRevalidatePaths(paths: readonly string[]): void {
 // Explicit user-triggered synthesis — zero Gemini calls ever happen on page
 // load. Out-of-scope account IDs are rejected before touching the generator.
 export async function generateRecommendationsAction(accountId: string): Promise<RecommendationsResult> {
+  await requireOwnerSession();
   const trimmedAccountId = typeof accountId === "string" ? accountId.trim() : "";
   if (!trimmedAccountId) {
     return { recommendations: [], skippedReason: "insufficient_demand_signal" };
@@ -107,6 +109,7 @@ export async function generateRecommendationsAction(accountId: string): Promise<
 export async function saveRecommendationAsDraft(
   input: SaveRecommendationDraftInput
 ): Promise<SaveRecommendationDraftResult> {
+  await requireOwnerSession();
   const parsed = SaveRecommendationDraftSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -287,17 +290,20 @@ async function runRecommendationLifecycleAction(
 export async function markRecommendationReviewedAction(
   input: RecommendationLifecycleInput
 ): Promise<RecommendationLifecycleResult> {
+  await requireOwnerSession();
   return runRecommendationLifecycleAction(input, markRecommendationReviewed);
 }
 
 export async function dismissRecommendationAction(
   input: RecommendationLifecycleInput
 ): Promise<RecommendationLifecycleResult> {
+  await requireOwnerSession();
   return runRecommendationLifecycleAction(input, dismissRecommendation);
 }
 
 export async function restoreRecommendationAction(
   input: RecommendationLifecycleInput
 ): Promise<RecommendationLifecycleResult> {
+  await requireOwnerSession();
   return runRecommendationLifecycleAction(input, restoreRecommendation);
 }

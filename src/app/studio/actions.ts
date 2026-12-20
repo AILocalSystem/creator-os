@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwnerSession } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
@@ -107,6 +108,7 @@ function revalidateStudioPaths(masterContentId?: string) {
 export async function createManualStudioContentAction(
   input: z.input<typeof CreateManualStudioContentSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = CreateManualStudioContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -185,6 +187,7 @@ function toUnexpectedActionError(err: unknown, fallback: string): StudioActionRe
 export async function generateFullScriptAction(
   input: z.input<typeof GenerateFullScriptSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = GenerateFullScriptSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -217,6 +220,7 @@ export async function generateFullScriptAction(
 export async function regenerateSectionAction(
   input: z.input<typeof RegenerateSectionSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = RegenerateSectionSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -251,6 +255,7 @@ export async function regenerateSectionAction(
 export async function regenerateCaptionAction(
   input: z.input<typeof RegenerateCaptionSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = RegenerateCaptionSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -282,6 +287,7 @@ export async function regenerateCaptionAction(
 export async function saveStudioDraftAction(
   input: z.input<typeof SaveStudioDraftSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = SaveStudioDraftSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -313,6 +319,7 @@ export async function saveStudioDraftAction(
 export async function setStudioReviewAction(
   input: z.input<typeof SetStudioReviewSchema>
 ): Promise<StudioActionResult> {
+  await requireOwnerSession();
   const parsed = SetStudioReviewSchema.safeParse(input);
   if (!parsed.success) {
     return {

@@ -1293,9 +1293,9 @@ export async function listStudioContent(
       ...(search
         ? {
             OR: [
-              { title: { contains: search } },
-              { topic: { contains: search } },
-              { contentPillar: { contains: search } },
+              { title: { contains: search, mode: "insensitive" } },
+              { topic: { contains: search, mode: "insensitive" } },
+              { contentPillar: { contains: search, mode: "insensitive" } },
             ],
           }
         : {}),

@@ -1,24 +1,32 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { hashOwnerPassword } from "./auth/password";
 import {
   isNextBuildPhase,
+  isPostgresUrl,
   isStrictProductionRuntime,
   isTestEnvironment,
   parseEnv,
 } from "./env";
+
+const VALID_TEST_PASSWORD_HASH = hashOwnerPassword("correct-horse-battery-staple");
 
 function makeValidProdEnv(
   overrides: Record<string, string | undefined> = {}
 ): Record<string, string | undefined> {
   return {
     NODE_ENV: "production",
-    DATABASE_URL: "file:/data/creator-os.db",
+    DATABASE_URL: "postgresql://user:pass@ep-example.neon.tech/creator_os?sslmode=require",
+    DIRECT_URL: "postgresql://user:pass@ep-example-direct.neon.tech/creator_os?sslmode=require",
     AI_PROVIDER: "google",
     GEMINI_API_KEY: "valid-gemini-key-placeholder-for-unit-test",
     INSTAGRAM_APP_ID: "1234567890",
     INSTAGRAM_APP_SECRET: "ig-app-secret-placeholder-value",
     APP_BASE_URL: "https://creator.example.com",
     TOKEN_ENCRYPTION_KEY: "a".repeat(32),
+    OWNER_USERNAME: "owner",
+    OWNER_PASSWORD_HASH: VALID_TEST_PASSWORD_HASH,
+    AUTH_SESSION_SECRET: "b".repeat(32),
     ...overrides,
   };
 }
@@ -40,10 +48,11 @@ test("isStrictProductionRuntime stays false during tests and next build phase", 
   assert.equal(isStrictProductionRuntime({ NODE_ENV: "production" }, ["node"]), true);
 });
 
-test("parseEnv strictProduction accepts valid HTTPS + strong key + persistent SQLite config", () => {
+test("parseEnv strictProduction accepts valid HTTPS + strong secrets + PostgreSQL + owner auth", () => {
   const parsed = parseEnv(makeValidProdEnv(), { strictProduction: true, argv: [] });
   assert.equal(parsed.APP_BASE_URL, "https://creator.example.com");
-  assert.equal(parsed.DATABASE_URL, "file:/data/creator-os.db");
+  assert.equal(isPostgresUrl(parsed.DATABASE_URL), true);
+  assert.equal(parsed.OWNER_USERNAME, "owner");
 });
 
 test("parseEnv strictProduction rejects missing/weak/placeholder secrets without echoing values", () => {
@@ -66,33 +75,33 @@ test("parseEnv strictProduction rejects missing/weak/placeholder secrets without
     () =>
       parseEnv(
         makeValidProdEnv({
-          TOKEN_ENCRYPTION_KEY: "replace-with-a-random-32-byte-hex-secret",
+          AUTH_SESSION_SECRET: "replace-with-a-random-32-byte-hex-secret",
         }),
         { strictProduction: true, argv: [] }
       ),
-    /placeholder/
+    /AUTH_SESSION_SECRET/
   );
 
   assert.throws(
     () =>
-      parseEnv(makeValidProdEnv({ INSTAGRAM_APP_SECRET: "" }), {
+      parseEnv(makeValidProdEnv({ OWNER_PASSWORD_HASH: "plaintext-password" }), {
         strictProduction: true,
         argv: [],
       }),
-    /INSTAGRAM_APP_SECRET/
+    /OWNER_PASSWORD_HASH/
   );
 
   assert.throws(
     () =>
-      parseEnv(makeValidProdEnv({ GEMINI_API_KEY: "" }), {
+      parseEnv(makeValidProdEnv({ OWNER_USERNAME: "" }), {
         strictProduction: true,
         argv: [],
       }),
-    /GEMINI_API_KEY/
+    /OWNER_USERNAME/
   );
 });
 
-test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and persistent SQLite DATABASE_URL", () => {
+test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and PostgreSQL DATABASE_URL", () => {
   for (const badUrl of [
     "http://creator.example.com",
     "https://localhost:3000",
@@ -111,10 +120,10 @@ test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and pe
   }
 
   for (const badDb of [
-    "file::memory:",
+    "file:./dev.db",
     "file:./test.db",
-    "file:./test.db?connection_limit=1",
-    "postgresql://user:pass@host/db",
+    "file::memory:",
+    "mysql://user:pass@host/db",
   ]) {
     assert.throws(
       () =>
@@ -127,10 +136,10 @@ test("parseEnv strictProduction enforces HTTPS non-localhost APP_BASE_URL and pe
   }
 });
 
-test("test mode isolates dev.db back to test.db", () => {
+test("test mode falls back away from SQLite file:./dev.db to PostgreSQL test URL", () => {
   const parsed = parseEnv(
     { NODE_ENV: "test", DATABASE_URL: "file:./dev.db" },
     { strictProduction: false, argv: [] }
   );
-  assert.equal(parsed.DATABASE_URL, "file:./test.db");
+  assert.equal(isPostgresUrl(parsed.DATABASE_URL), true);
 });

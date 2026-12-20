@@ -1,0 +1,576 @@
+// Creator OS — unified data model (see spec §7)
+// ponytail: SQLite for zero-setup local dev; swap provider to "postgresql" + add
+// url from Postgres/Supabase when pgvector-based clustering (Phase 4+) is needed.
+// SQLite has no native enum type, so category/status fields are plain strings
+// validated by Zod at the application boundary (src/lib/enums.ts) instead.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Account {
+  id                String    @id @default(cuid())
+  platform          String // "instagram" | "youtube" | "linkedin"
+  platformAccountId String
+  username          String
+  displayName       String?
+  profileImage      String?
+  accountType       String? // e.g. "professional", "channel", "organization", "member"
+  accessTokenRef    String? // reference/handle into secret storage, never the raw token
+  refreshTokenRef   String?
+  tokenExpiresAt    DateTime?
+  scopes            String? // comma-separated
+  status            String    @default("connected") // connected | expired | error | disconnected
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  content       Content[]
+  interactions  Interaction[]
+  syncRuns      SyncRun[]
+  conversations    Conversation[]
+  masterContent        MasterContent[]
+  accountSnapshots       AccountAnalyticsSnapshot[]
+  accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
+  contentClassifications ContentClassification[]
+  recommendations        ContentRecommendation[]
+
+  @@unique([platform, platformAccountId])
+}
+
+model MasterContent {
+  id                   String    @id @default(cuid())
+  accountId            String
+  title                String
+  topic                String?
+  contentPillar        String?
+  hook                 String?
+  coreIdea             String?
+  cta                  String?
+  script               String?
+  status               String    @default("idea") // idea | research | scripted | recording | editing | ready | scheduled | published | rejected
+  format               String    @default("talking_head_reel") // STUDIO_FORMATS | PLANNER_CONTENT_FORMATS
+  seriesOrCampaign     String?
+  plannedFor           DateTime? // Canonical UTC instant representing editorial planning date/time (NOT publishing authorization)
+  plannedTimezone      String? // IANA timezone identifier, e.g. "Asia/Kolkata" when plannedFor is set; null otherwise
+  sourceKind           String    @default("manual") // recommendation | manual
+  sourceContextJson    String?
+  briefJson            String?
+  scriptPackageJson    String?
+  publishingAssetsJson String?
+  generationMetaJson   String?
+  reviewStatus         String    @default("not_started") // not_started | in_review | approved | changes_requested
+  reviewedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
+
+  account         Account                 @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  content         Content[]
+  recommendations ContentRecommendation[]
+
+  @@index([accountId, status])
+  @@index([accountId, updatedAt])
+  @@index([accountId, plannedFor])
+}
+
+model Content {
+  id               String   @id @default(cuid())
+  accountId        String
+  platform         String
+  platformContentId String
+  contentType      String // reel | short | video | post | carousel | article
+  title            String?
+  caption          String?
+  description      String?
+  url              String?
+  thumbnailUrl     String?
+  publishedAt      DateTime?
+  duration         Int?
+  status             String    @default("published")
+  masterContentId    String?
+  mediaProductType   String? // "REELS" | "FEED" | "CAROUSEL_ALBUM" | "STORY" | "AD"
+  isStandalone       Boolean   @default(false)
+  lastInsightsSyncAt DateTime?
+  metadata           String? // JSON blob for platform-specific extras
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  account       Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  masterContent MasterContent? @relation(fields: [masterContentId], references: [id])
+  interactions  Interaction[]
+  snapshots     AnalyticsSnapshot[]
+  leads         Lead[]
+  classification ContentClassification?
+
+  @@unique([platform, accountId, platformContentId])
+  @@index([masterContentId])
+}
+
+model Interaction {
+  id                  String   @id @default(cuid())
+  platform            String
+  accountId           String
+  contentId           String?
+  externalId          String
+  parentInteractionId String?
+  authorExternalId    String?
+  authorName          String?
+  authorUsername      String?
+  text                String
+  interactionType     String // comment | reply | reaction | mention | dm
+  publishedAt          DateTime?
+  likeCount            Int      @default(0)
+  replyCount            Int      @default(0)
+  rawMetadata          String? // JSON blob, original payload for traceability
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  account  Account            @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  content  Content?           @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  parent   Interaction?       @relation("InteractionReplies", fields: [parentInteractionId], references: [id])
+  replies  Interaction[]      @relation("InteractionReplies")
+  analysis CommentAnalysis?
+  audienceMemberId String?
+  audienceMember   AudienceMember? @relation(fields: [audienceMemberId], references: [id])
+  leads            Lead[]
+  clusterMemberships ClusterMember[]
+  conversationId   String?
+  conversation     Conversation? @relation(fields: [conversationId], references: [id])
+
+  @@unique([platform, accountId, externalId])
+  @@index([contentId])
+  @@index([parentInteractionId])
+  @@index([conversationId])
+}
+
+// Groups related interactions into a thread — currently only populated for
+// DMs where the platform API provides a real thread id (spec §7 of the
+// re-alignment). Comment reply-chains keep using Interaction.parentInteractionId;
+// that is a different, already-working mechanism and isn't routed through here.
+model Conversation {
+  id               String    @id @default(cuid())
+  platform         String
+  accountId        String
+  audienceMemberId String?
+  externalThreadId String?
+  status           String    @default("open") // open | needs_reply | resolved
+  lastMessageAt    DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  account        Account         @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  audienceMember AudienceMember? @relation(fields: [audienceMemberId], references: [id])
+  interactions   Interaction[]
+  leads          Lead[]
+
+  @@unique([platform, accountId, externalThreadId])
+}
+
+model CommentAnalysis {
+  interactionId              String   @id
+  primaryCategory             String
+  secondaryCategories         String? // JSON array of strings
+  topic                        String?
+  subtopic                     String?
+  sentiment                    String? // positive | negative | neutral | mixed
+  intent                       String?
+  // A single comment can carry multiple simultaneous signals (spec §3 of the
+  // re-alignment) — these are independent booleans, not one mutually
+  // exclusive category, plus lead-specific detail when businessSignal is true.
+  contentSignal                Boolean  @default(false)
+  businessSignal               Boolean  @default(false)
+  communitySignal              Boolean  @default(false)
+  leadIntent                   String? // LEAD_INTENTS
+  leadStage                    String? // LEAD_STAGES
+  contentOpportunityScore      Int      @default(0)
+  businessOpportunityScore     Int      @default(0)
+  engagementOpportunityScore   Int      @default(0)
+  urgencyScore                 Int      @default(0)
+  confidence                   Float    @default(0)
+  requiresReply                 Boolean  @default(false)
+  requiresHumanReview           Boolean  @default(false)
+  extractedQuestion             String?
+  extractedRequest              String?
+  entities                      String? // JSON array
+  reasoningSummary               String? // concise, user-facing only — never raw chain-of-thought
+  modelProvider                  String?
+  modelName                      String?
+  inputHash                      String // hash of interaction text; skip re-analysis when unchanged
+  analyzedAt                     DateTime @default(now())
+
+  interaction Interaction @relation(fields: [interactionId], references: [id], onDelete: Cascade)
+
+  @@index([primaryCategory])
+  @@index([topic])
+  @@index([inputHash])
+}
+
+model ContentOpportunity {
+  id                     String   @id @default(cuid())
+  title                  String
+  topic                  String
+  description            String?
+  demandScore            Int      @default(0)
+  recencyScore           Int      @default(0)
+  crossPlatformScore     Int      @default(0)
+  engagementScore        Int      @default(0)
+  contentGapScore        Int      @default(0)
+  businessRelevanceScore Int      @default(0)
+  alreadyCoveredPenalty  Int      @default(0)
+  totalScore             Int      @default(0)
+  status                 String   @default("open") // open | selected | rejected | published
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+
+  clusters TopicCluster[]
+
+  @@unique([topic])
+}
+
+model TopicCluster {
+  id          String   @id @default(cuid())
+  label       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Phase 4 clustering is keyword-based (see src/lib/topics/keyword-topic-engine.ts).
+  // These two fields exist so a future EmbeddingTopicEngine can be introduced
+  // without a schema change — nothing populates modelVersion yet.
+  clusteringMethod String? // "keyword" | "embedding"
+  modelVersion     String?
+
+  contentOpportunityId String? @unique
+  contentOpportunity    ContentOpportunity? @relation(fields: [contentOpportunityId], references: [id])
+  members               ClusterMember[]
+}
+
+model ClusterMember {
+  id            String   @id @default(cuid())
+  clusterId     String
+  interactionId String
+  similarity    Float?
+  embeddingRef  String? // pointer into a future vector store; unused until EmbeddingTopicEngine lands
+  createdAt     DateTime @default(now())
+
+  cluster     TopicCluster @relation(fields: [clusterId], references: [id], onDelete: Cascade)
+  interaction Interaction  @relation(fields: [interactionId], references: [id], onDelete: Cascade)
+
+  @@unique([clusterId, interactionId])
+}
+
+model AudienceMember {
+  id                String   @id @default(cuid())
+  platform          String
+  platformUserId    String
+  username          String?
+  displayName       String?
+  profileUrl        String?
+  firstInteractionAt DateTime?
+  lastInteractionAt  DateTime?
+  interactionCount    Int      @default(0)
+  leadStatus          String?
+  createdAt            DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  interactions Interaction[]
+  leads        Lead[]
+  conversations Conversation[]
+  communityMember CommunityMember?
+
+  @@unique([platform, platformUserId])
+}
+
+// A lead may originate from a comment, a DM, a whole conversation, or (later)
+// a profile-level interaction with no single source interaction — contentId,
+// interactionId and conversationId are all independently nullable. Populate
+// whichever is known; never guess one that isn't (spec §6 of the re-alignment).
+model Lead {
+  id                String   @id @default(cuid())
+  audienceMemberId  String?
+  interactionId     String?
+  contentId         String?
+  conversationId    String?
+  platform          String
+  intent            String? // LEAD_INTENTS — what they want
+  stage             String   @default("discovery") // LEAD_STAGES — AI-derived intent maturity, distinct from status
+  status            String   @default("new") // new | interested | contacted | qualified | proposal | client | not_relevant | closed — creator's own manual CRM lifecycle
+  score             Int      @default(0) // deterministic, see src/lib/leads/score.ts
+  scoreFactors      String? // JSON array of human-readable factor strings backing `score`
+  suggestedResponse String?
+  notes             String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  audienceMember AudienceMember? @relation(fields: [audienceMemberId], references: [id])
+  interaction    Interaction?    @relation(fields: [interactionId], references: [id])
+  content        Content?        @relation(fields: [contentId], references: [id])
+  conversation   Conversation?   @relation(fields: [conversationId], references: [id])
+
+  @@unique([interactionId])
+  @@index([stage])
+  @@index([contentId])
+}
+
+// Derived, recomputable behavioral classification — kept separate from
+// AudienceMember (raw identity) so it can be recomputed/versioned without
+// touching identity rows. Phase 4 computation is intentionally lightweight
+// (see src/lib/community/compute-community-member.ts); never classify from a
+// single interaction (spec §8 of the re-alignment).
+model CommunityMember {
+  id               String   @id @default(cuid())
+  audienceMemberId String   @unique
+  state            String // COMMUNITY_STATES
+  signals          String // JSON: {postsEngaged, interactionCount, topicsSpan, weeksActive, ...} — the evidence behind `state`
+  computedAt       DateTime @default(now())
+
+  audienceMember AudienceMember @relation(fields: [audienceMemberId], references: [id], onDelete: Cascade)
+}
+
+// Actionable events surfaced to the creator — deliberately NOT one row per
+// comment; src/lib/notifications/priority-rules.ts decides what's worth one.
+// entityType/entityId is a generic pointer rather than five nullable relations.
+model Notification {
+  id         String   @id @default(cuid())
+  type       String // NOTIFICATION_TYPES
+  title      String
+  body       String?
+  // Separate from Lead.score (commercial/educational value) — see
+  // src/lib/notifications/priority.ts. Combines type weight + lead score +
+  // urgency, never collapsed into lead score itself (spec §8 of Phase 4.5).
+  priority   Int      @default(0)
+  entityType String? // "lead" | "content_opportunity" | "community_member" | "interaction"
+  entityId   String?
+  read       Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  // Idempotency (spec §14 of Phase 4.5): the same underlying event must not
+  // create a second notification. Re-running analysis upserts by this key.
+  @@unique([type, entityType, entityId])
+  @@index([read, createdAt])
+}
+
+// Creator-editable brand topics (spec §14) — MasterContent.contentPillar stays
+// a plain denormalized string; this table exists so pillar names can be
+// listed/renamed without a strict FK to every Content row (not needed yet).
+model ContentPillar {
+  id        String   @id @default(cuid())
+  name      String   @unique
+  createdAt DateTime @default(now())
+}
+
+model AnalyticsSnapshot {
+  id                String   @id @default(cuid())
+  contentId         String
+  syncRunId         String?
+  capturedAt        DateTime @default(now())
+  snapshotDateKey   String   @default("")
+  apiVersion        String?
+  sourceType        String   @default("instagram_insights")
+  status            String   @default("ok")
+  views             Int?
+  reach             Int?
+  likes             Int?
+  comments          Int?
+  shares            Int?
+  saves             Int?
+  totalInteractions Int?
+  avgWatchTimeMs    Int?
+  totalWatchTimeMs  Int?
+  profileVisits     Int?
+  followsGained     Int?
+  engagementRate    Float?
+  metricStatusJson  String?
+  errorMessage      String?
+  rawMetadata       String? // JSON blob
+
+  content Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+
+  @@index([contentId, capturedAt])
+  @@index([contentId, snapshotDateKey])
+}
+
+model AccountAnalyticsSnapshot {
+  id                 String   @id @default(cuid())
+  accountId          String
+  syncRunId          String?
+  capturedAt         DateTime @default(now())
+  periodDateKey      String
+  periodStart        DateTime
+  periodEnd          DateTime
+  apiVersion         String?
+  status             String   @default("ok")
+  followerCountTotal Int?
+  views              Int?
+  reach              Int?
+  accountsEngaged    Int?
+  totalInteractions  Int?
+  profileViews       Int?
+  profileLinksTaps   Int?
+  follows            Int?
+  unfollows          Int?
+  metricStatusJson   String?
+  errorMessage       String?
+  rawMetadata        String?
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, periodDateKey])
+  @@index([accountId, capturedAt])
+}
+
+model AccountAnalyticsPeriodSnapshot {
+  id                 String   @id @default(cuid())
+  accountId          String
+  syncRunId          String?
+  capturedAt         DateTime @default(now())
+  rangeDays          Int
+  periodDateKeyStart String
+  periodDateKeyEnd   String
+  periodStart        DateTime
+  periodEnd          DateTime
+  apiVersion         String?
+  status             String   @default("ok")
+  followerCountTotal Int?
+  uniqueReach        Int?
+  views              Int?
+  accountsEngaged    Int?
+  totalInteractions  Int?
+  profileViews       Int?
+  profileLinksTaps   Int?
+  metricStatusJson   String?
+  errorMessage       String?
+  rawMetadata        String?
+
+  account Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  syncRun SyncRun? @relation(fields: [syncRunId], references: [id], onDelete: SetNull)
+
+  @@unique([accountId, rangeDays, periodDateKeyStart, periodDateKeyEnd])
+  @@index([accountId, rangeDays, capturedAt])
+  @@index([accountId, capturedAt])
+}
+
+model ContentClassification {
+  id                   String   @id @default(cuid())
+  contentId            String   @unique
+  accountId            String
+  pillar               String?
+  editorialFormat      String? // talking_head_reel | educational_short | demo_walkthrough | carousel | single_post | other
+  language             String? // hinglish | english | hindi_english_mix
+  tone                 String? // practical_direct | conversational_casual | founder_story | educational_breakdown
+  hookText             String?
+  hookTextOrigin       String? // caption_excerpt | manual_verified | master_synced
+  hookPattern          String? // question | problem_callout | contrarian | direct_howto | demo_first | story | statement
+  ctaText              String?
+  ctaType              String? // keyword_comment | link_in_bio | follow | save_share | dm_inquiry | none
+  classificationSource String   @default("manual") // manual | ai_inferred | master_synced
+  aiConfidence         Float?
+  aiSuggestionJson     String? // staged caption-derived AI suggestion for human review before acceptance
+  manuallyVerified     Boolean  @default(false)
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  content Content @relation(fields: [contentId], references: [id], onDelete: Cascade)
+  account Account @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@index([accountId, updatedAt])
+  @@index([accountId, pillar])
+}
+
+model ContentRecommendation {
+  id                      String    @id @default(cuid())
+  accountId               String
+  batchId                 String
+  status                  String    @default("active") // "active" | "saved" | "dismissed" | "archived"
+  topic                   String
+  mainTopic               String?
+  suggestedAngle          String
+  suggestedHook           String
+  suggestedVideoStyle     String?
+  whyRelevant             String
+  evidenceBasis           String
+  whyAudienceWantsIt      String
+  underlyingProblem       String
+  demandStrength          Int       @default(0)
+  businessRelevance       Int       @default(0)
+  sourceDemandKeysJson    String // JSON string[]
+  demandEvidenceJson      String // JSON array
+  performanceEvidenceJson String? // JSON summary of 7B/7C performance
+  businessEvidenceJson    String? // JSON summary of attributed enquiry evidence
+  experimentJson          String? // JSON experiment details
+  confidenceLevel         String    @default("limited") // "strong" | "moderate" | "limited"
+  limitationsNote         String?
+  signatureKey            String
+  modelProvider           String?
+  modelName               String?
+  savedMasterContentId    String?
+  savedAt                 DateTime?
+  dismissedAt             DateTime?
+  reviewedAt              DateTime?
+  createdAt               DateTime  @default(now())
+  updatedAt               DateTime  @updatedAt
+
+  account            Account        @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  savedMasterContent MasterContent? @relation(fields: [savedMasterContentId], references: [id], onDelete: SetNull)
+
+  @@index([accountId, status, createdAt])
+  @@index([accountId, signatureKey])
+  @@index([accountId, batchId])
+}
+
+model Automation {
+  id          String   @id @default(cuid())
+  name        String
+  trigger     String // JSON: keyword/category/event definition
+  action      String // JSON: reply/dm/tag definition
+  mode        String   @default("manual") // manual | semi_automatic | automatic
+  status       String  @default("active") // active | paused
+  createdAt    DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  runs AutomationRun[]
+}
+
+model AutomationRun {
+  id            String   @id @default(cuid())
+  automationId  String
+  interactionId String?
+  result        String // success | skipped | error
+  detail        String?
+  runAt         DateTime @default(now())
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+}
+
+model SyncRun {
+  id             String    @id @default(cuid())
+  accountId      String
+  syncType       String // initial | incremental | manual | scheduled
+  status         String    @default("running") // running | success | error
+  objectsFetched Int       @default(0)
+  errorMessage   String?
+  startedAt      DateTime  @default(now())
+  finishedAt     DateTime?
+
+  account              Account                          @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  mediaSnapshots       AnalyticsSnapshot[]
+  accountSnapshots     AccountAnalyticsSnapshot[]
+  accountPeriodSnapshots AccountAnalyticsPeriodSnapshot[]
+}
+
+model SystemLog {
+  id        String   @id @default(cuid())
+  level     String // info | warn | error
+  category  String // api | sync | ai | auth | rate_limit
+  message   String
+  metadata  String? // JSON blob
+  createdAt DateTime @default(now())
+
+  @@index([category, createdAt])
+}

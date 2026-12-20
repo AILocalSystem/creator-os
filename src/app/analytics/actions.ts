@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwnerSession } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
@@ -115,6 +116,7 @@ function revalidateAnalyticsPaths(ids?: {
 export async function listReconciliationCandidatesAction(
   input: z.input<typeof ListCandidatesSchema>
 ): Promise<ListReconciliationCandidatesResult> {
+  await requireOwnerSession();
   const parsed = ListCandidatesSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -134,6 +136,7 @@ export async function listReconciliationCandidatesAction(
 export async function linkContentToMasterContentAction(
   input: z.input<typeof LinkContentSchema>
 ): Promise<LinkContentResult> {
+  await requireOwnerSession();
   const parsed = LinkContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -163,6 +166,7 @@ export async function linkContentToMasterContentAction(
 export async function unlinkContentFromMasterContentAction(
   input: z.input<typeof UnlinkContentSchema>
 ): Promise<UnlinkContentResult> {
+  await requireOwnerSession();
   const parsed = UnlinkContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -190,6 +194,7 @@ export async function unlinkContentFromMasterContentAction(
 export async function setContentStandaloneAction(
   input: z.input<typeof SetStandaloneSchema>
 ): Promise<SetStandaloneResult> {
+  await requireOwnerSession();
   const parsed = SetStandaloneSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -216,6 +221,7 @@ export async function refreshAccountInsightsAction(
   input: z.input<typeof RefreshAccountInsightsSchema>,
   deps?: { provider?: InsightsProvider; now?: Date }
 ): Promise<InsightsSyncOutcome> {
+  await requireOwnerSession();
   const parsed = RefreshAccountInsightsSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -250,6 +256,7 @@ export async function refreshContentInsightsAction(
   input: z.input<typeof RefreshContentInsightsSchema>,
   deps?: { provider?: InsightsProvider; now?: Date }
 ): Promise<InsightsSyncOutcome> {
+  await requireOwnerSession();
   const parsed = RefreshContentInsightsSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -276,6 +283,7 @@ export async function refreshEligibleMediaInsightsAction(
   input: z.input<typeof RefreshBulkMediaInsightsSchema>,
   deps?: { provider?: InsightsProvider; now?: Date }
 ): Promise<InsightsSyncOutcome> {
+  await requireOwnerSession();
   const parsed = RefreshBulkMediaInsightsSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -310,6 +318,7 @@ export async function runControlledInsightsBackfillAction(
   input: z.input<typeof ControlledBackfillSchema>,
   deps?: { provider?: InsightsProvider; now?: Date }
 ): Promise<InsightsSyncOutcome> {
+  await requireOwnerSession();
   const parsed = ControlledBackfillSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -345,6 +354,7 @@ export async function runControlledInsightsBackfillAction(
 export async function saveContentClassificationAction(
   input: SaveContentClassificationInput
 ): Promise<SaveContentClassificationResult> {
+  await requireOwnerSession();
   const parsed = SaveContentClassificationInputSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -370,6 +380,7 @@ export async function suggestContentClassificationAction(
   input: z.input<typeof SuggestClassificationSchema>,
   deps?: { provider?: ContentClassificationAIProvider; now?: Date }
 ): Promise<SuggestContentClassificationResult> {
+  await requireOwnerSession();
   const parsed = SuggestClassificationSchema.safeParse(input);
   if (!parsed.success) {
     return {

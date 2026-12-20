@@ -58,11 +58,11 @@ export function buildCommentSearchWhere(filters: {
 
   const orClauses: Prisma.InteractionWhereInput[] = query
     ? [
-        { text: { contains: query } },
-        { authorName: { contains: query } },
-        { authorUsername: { contains: query } },
+        { text: { contains: query, mode: "insensitive" } },
+        { authorName: { contains: query, mode: "insensitive" } },
+        { authorUsername: { contains: query, mode: "insensitive" } },
         ...(handleQuery && handleQuery !== query
-          ? [{ authorUsername: { contains: handleQuery } }]
+          ? [{ authorUsername: { contains: handleQuery, mode: "insensitive" as const } }]
           : []),
       ]
     : [];

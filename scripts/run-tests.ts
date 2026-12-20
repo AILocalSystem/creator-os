@@ -1,23 +1,17 @@
 /**
- * Isolated test runner for Creator OS.
+ * PostgreSQL test runner for Creator OS.
  *
- * Loads `.env` (if present) for non-DB test config, forces `DATABASE_URL` to
- * `file:./test.db`, resets and migrates `prisma/test.db`, and executes `tsx --test`
- * sequentially so `prisma/dev.db` is never touched.
+ * Applies PostgreSQL Prisma migrations (`prisma migrate deploy`) against
+ * `TEST_DATABASE_URL` (or `DATABASE_URL` if it is a PostgreSQL URL), then runs
+ * `tsx --test --test-concurrency=1` sequentially so tests never interfere.
  */
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { isPostgresUrl } from "../src/lib/env";
 
 const rootDir = process.cwd();
 const envPath = path.join(rootDir, ".env");
-const prismaDir = path.join(rootDir, "prisma");
-const testDbArtifacts = [
-  "test.db",
-  "test.db-journal",
-  "test.db-wal",
-  "test.db-shm",
-];
 
 function collectTestFiles(dir: string): string[] {
   const entries = fs.readdirSync(dir, { withFileTypes: true });
@@ -33,38 +27,49 @@ function collectTestFiles(dir: string): string[] {
   return files.sort();
 }
 
-function resetTestDatabase(): void {
-  for (const filename of testDbArtifacts) {
-    const target = path.join(prismaDir, filename);
-    if (fs.existsSync(target)) {
-      fs.rmSync(target, { force: true });
-    }
-  }
-}
-
 function main(): void {
   if (fs.existsSync(envPath) && typeof process.loadEnvFile === "function") {
     process.loadEnvFile(envPath);
   }
 
-  // Always isolate tests away from prisma/dev.db regardless of .env contents.
+  const candidateUrl =
+    process.env.TEST_DATABASE_URL?.trim() ||
+    (process.env.DATABASE_URL && isPostgresUrl(process.env.DATABASE_URL)
+      ? process.env.DATABASE_URL.trim()
+      : "");
+
+  const effectiveDbUrl =
+    candidateUrl || "postgresql://postgres:postgres@localhost:5432/creator_os_test";
+  const effectiveDirectUrl =
+    process.env.TEST_DIRECT_URL?.trim() ||
+    (process.env.DIRECT_URL && isPostgresUrl(process.env.DIRECT_URL)
+      ? process.env.DIRECT_URL.trim()
+      : effectiveDbUrl);
+
   const testEnv: NodeJS.ProcessEnv = {
     ...process.env,
     NODE_ENV: "test",
     CREATOR_OS_TEST_DB: "1",
-    DATABASE_URL: "file:./test.db",
+    DATABASE_URL: effectiveDbUrl,
+    DIRECT_URL: effectiveDirectUrl,
     TOKEN_ENCRYPTION_KEY:
       process.env.TOKEN_ENCRYPTION_KEY || "test-encryption-key-not-for-production",
+    AUTH_SESSION_SECRET:
+      process.env.AUTH_SESSION_SECRET || "test-auth-session-secret-not-for-production",
   };
 
-  resetTestDatabase();
-
-  const prismaCli = path.join(rootDir, "node_modules", "prisma", "build", "index.js");
-  execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
-    cwd: rootDir,
-    env: testEnv,
-    stdio: "inherit",
-  });
+  if (candidateUrl) {
+    const prismaCli = path.join(rootDir, "node_modules", "prisma", "build", "index.js");
+    execFileSync(process.execPath, [prismaCli, "migrate", "deploy"], {
+      cwd: rootDir,
+      env: testEnv,
+      stdio: "inherit",
+    });
+  } else {
+    console.log(
+      "Note: TEST_DATABASE_URL / PostgreSQL DATABASE_URL not set; skipping `prisma migrate deploy`."
+    );
+  }
 
   const requestedTargets = process.argv.slice(2).filter((arg) => arg !== "--");
   const testTargets =

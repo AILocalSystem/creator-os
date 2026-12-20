@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwnerSession } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { db } from "@/lib/db";
 import { logger } from "@/lib/logger";
@@ -67,6 +68,7 @@ export async function executeInstagramSync(
   accountId: string,
   options?: ExecuteInstagramSyncOptions
 ): Promise<SyncOutcome> {
+  await requireOwnerSession();
   const now = options?.now ?? new Date();
   const account = await db.account.findUnique({ where: { id: accountId } });
   if (!account) {
@@ -193,6 +195,7 @@ export async function executeInstagramSync(
 // Distinguishes failure kinds rather than showing an empty result as if
 // there simply were no comments (spec §18).
 export async function syncInstagram(accountId: string): Promise<SyncOutcome> {
+  await requireOwnerSession();
   const outcome = await executeInstagramSync(accountId);
   revalidatePath("/accounts");
   if (outcome.status === "success") {
@@ -203,6 +206,7 @@ export async function syncInstagram(accountId: string): Promise<SyncOutcome> {
 }
 
 export async function disconnectInstagram(accountId: string) {
+  await requireOwnerSession();
   await db.account.update({
     where: { id: accountId },
     data: { status: "disconnected", accessTokenRef: null, refreshTokenRef: null, tokenExpiresAt: null },

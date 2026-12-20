@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 15
     services:
       postgres:
-        image: postgres:16
+        image: postgres:18
         env:
           POSTGRES_USER: postgres
           POSTGRES_PASSWORD: postgres
@@ -66,8 +66,24 @@ jobs:
       - name: Run TypeScript typecheck
         run: npm run typecheck
 
-      - name: Run automated test suite (PostgreSQL 16)
+      - name: Run automated test suite (PostgreSQL 18)
         run: npm test
+
+      - name: Verify pg_dump and pg_restore (PostgreSQL 18)
+        run: |
+          docker run --rm --network host -e PGPASSWORD=postgres postgres:18 \
+            sh -ec '
+              psql -h 127.0.0.1 -U postgres -d postgres -c "DROP DATABASE IF EXISTS creator_os_restore_verify;"
+              psql -h 127.0.0.1 -U postgres -d postgres -c "CREATE DATABASE creator_os_restore_verify;"
+              pg_dump -h 127.0.0.1 -U postgres -d creator_os_test -Fc -f /tmp/creator_os.dump
+              pg_restore -h 127.0.0.1 -U postgres -d creator_os_restore_verify --no-owner --no-privileges /tmp/creator_os.dump
+              SRC_TABLES=$(psql -h 127.0.0.1 -U postgres -d creator_os_test -Atc "SELECT COUNT(*) FROM pg_tables WHERE schemaname = '\''public'\'' AND tablename <> '\''_prisma_migrations'\'';")
+              DST_TABLES=$(psql -h 127.0.0.1 -U postgres -d creator_os_restore_verify -Atc "SELECT COUNT(*) FROM pg_tables WHERE schemaname = '\''public'\'' AND tablename <> '\''_prisma_migrations'\'';")
+              echo "Tables source=$SRC_TABLES restored=$DST_TABLES"
+              test "$SRC_TABLES" -eq 24
+              test "$SRC_TABLES" -eq "$DST_TABLES"
+              psql -h 127.0.0.1 -U postgres -d postgres -c "DROP DATABASE creator_os_restore_verify;"
+            '
 
       - name: Run Next.js production build
         run: npm run build

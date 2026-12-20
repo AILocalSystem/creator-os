@@ -49,3 +49,4 @@ next-env.d.ts
 *.db-shm
 prisma/dev.db*
 prisma/test.db*
+.neon

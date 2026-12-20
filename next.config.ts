@@ -28,6 +28,10 @@ function resolveTurbopackRoot(): string {
 }
 
 const isDevelopment = process.env.NODE_ENV === "development";
+const allowedDevOrigins = (process.env.DEV_ALLOWED_ORIGINS ?? "")
+  .split(",")
+  .map((origin) => origin.trim())
+  .filter(Boolean);
 
 const nextConfig: NextConfig = {
   // A stray package-lock.json in a parent folder on this machine otherwise
@@ -37,9 +41,9 @@ const nextConfig: NextConfig = {
   },
   ...(isDevelopment
     ? {
-        // Lets the ngrok tunnel used for local Instagram OAuth testing request
-        // dev-only assets/endpoints. Strictly restricted to development mode.
-        allowedDevOrigins: ["example.ngrok-free.dev"],
+        // Optional comma-separated tunnel hostnames (e.g. ngrok) for local
+        // Instagram OAuth testing. Strictly restricted to development mode.
+        ...(allowedDevOrigins.length > 0 ? { allowedDevOrigins } : {}),
         // Next.js's own dev-server request log otherwise prints the full incoming
         // URL for every request, including the OAuth `code` query param on this
         // callback. Scoped strictly to development mode.

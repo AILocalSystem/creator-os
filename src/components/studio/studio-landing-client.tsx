@@ -259,7 +259,7 @@ export function StudioLandingClient({
               }
             }}
           >
-            <TabsList className="flex-wrap h-auto">
+            <TabsList className="flex-wrap justify-start gap-1 w-full sm:w-fit">
               <TabsTrigger value="all">All ({counts.all})</TabsTrigger>
               <TabsTrigger value="ideas">Saved Ideas ({counts.ideas})</TabsTrigger>
               <TabsTrigger value="scripted">Scripted ({counts.scripted})</TabsTrigger>

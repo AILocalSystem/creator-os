@@ -2,8 +2,8 @@
 
 **Repository:** `creator-os`  
 **Operating Environment:** Antigravity 2.0 (see [`AGENTS.md`](AGENTS.md))  
-**Verified Baseline:** Phases 1–6 Complete & Phase 7 Core Complete (`447b5c8`, branch `feature/phase-7-content-intelligence`, `302/302` automated tests passing, live Instagram Insights v26.0 verified, Phase 7C-2 optional & deferred)
-**Active Branch:** `feature/phase-7-content-intelligence` (ready for pre-launch UX polish review before `main` merge)
+**Verified Baseline:** Phases 1–7 Core Complete, Open-Source MIT Release (`026e209`), and Stage 9A–9C Complete (PR #1 merged to `main` at `fb7bacd`, `319/319` tests passing on PostgreSQL 18, `pg_dump`/`pg_restore` verified)  
+**Active Branch:** `main` (ready for Stage 9D production Neon setup, real-data migration, and Vercel deployment)
 
 ---
 
@@ -19,7 +19,7 @@
 | **Phase 6** | Performance Analytics & Feedback | **Complete** | Commit `2f351a8`: `/analytics` & `/analytics/[contentId]`, `AccountAnalyticsSnapshot` (daily `time_series` `reach`/`follows`), `AccountAnalyticsPeriodSnapshot` (`total_value` unique reach/views/engaged/interactions/link taps), `AnalyticsSnapshot` (media Insights incl. ms Reel watch times), manual post-to-MasterContent reconciliation (`src/lib/analytics/reconcile.ts`), `computePublishedPerformanceContext()`, live v26.0 Insights verified on a connected creator account. |
 | **Phase 7** | Content Intelligence & Decision Support | **Core Complete** | **7A** (`bc30ece`, `83b2c2e`), **7B** (`9ae3e84`, `79bba3b`, `476007b`), **7C-1 & 7C-3** (`8a1245d`), **7D** (`1149f2a`), and **7E** (`447b5c8`): 14/14 verified Reels, deterministic 4D performance & pattern discovery, practical experiments, persisted 3-signal Next Content Ideas, opt-in Studio account learnings, Calendar planning mix, and per-post outcome comparison. **7C-2** (AI qualitative pattern synthesis) is **Optional & Deferred**. |
 | **Phase 8** | Assisted Operations & Advanced Automation | **Not Started** | Human-approved reply/DM workflow assistance, notification tray surfacing (`Notification` model), and guarded operational automation — deferred until post-launch creator demand justifies it. |
-| **Phase 9** | Deployment, Reliability & Operational Hardening | **Planned** | Hosting topology, production secrets/backup strategy, observability, rate-limit hardening, and automated regression CI gates. |
+| **Phase 9** | Deployment, Reliability & Operational Hardening | **9A–9C Complete** | **9A:** GitHub Actions CI + strict prod env validation (`f061cd9`). **9B:** Single-owner `scrypt` auth, HMAC `HttpOnly; SameSite=Lax; Secure` sessions, PostgreSQL `AuthThrottle`, `src/proxy.ts`, and `requireOwnerSession()` on all 38 Server Actions (`3d95288`, `911d30d`). **9C:** PostgreSQL/Neon baseline (`20261220000000_init_postgres`), `@prisma/adapter-neon@6.19.3` cold-start fix, live Neon PG 18 staging validation, and `pg_dump`/`pg_restore` CI (`03259e1`, merged `fb7bacd`). **Next: 9D** production Neon DB, real-data migration, and Vercel deployment. |
 | **Phase 10** | Productization & Multi-user Support | **Optional** | Multi-tenant auth, billing, workspace roles, and generalized creator onboarding (only if productized beyond single-creator self-hosting). |
 
 ---
@@ -31,7 +31,7 @@
 3. **Deterministic Demand & Scoring Preserved:** `computeAudienceDemands()` (`src/lib/demand/compute-audience-demand.ts`) and `scoreLead()` (`src/lib/leads/score.ts`) remain pure, deterministic, and explainable — never collapsed into an opaque single number.
 4. **Evidence-First AI (Zero Unsolicited Calls):** Gemini calls are strictly user-triggered (never on page load), schema-validated via Zod, and enforce strict separation between observed audience/metric evidence and AI suggestions.
 5. **Correlation != Causation:** Analytics and pattern intelligence must surface sample sizes (`n`), confidence tiers, and missing-data limitations rather than claiming causal proof or fabricating benchmarks.
-6. **Database Safety:** All automated tests run exclusively against `prisma/test.db`; `prisma/dev.db` is never reset or mutated by tests.
+6. **Database Safety:** Legacy SQLite history is preserved in `prisma/sqlite/`. Production targets PostgreSQL (Neon with `@prisma/adapter-neon@6.19.3` pooled runtime + `DIRECT_URL` migrations). Automated tests run exclusively against isolated PostgreSQL test databases (`TEST_DATABASE_URL`); `prisma/dev.db` is never reset or mutated by tests.
 
 ---
 
@@ -44,4 +44,4 @@ See the Phase 7 Discovery Blueprint (`phase7_content_intelligence_discovery.md`)
 - **7C-2 (Optional & Deferred):** On-demand AI qualitative pattern explanations (not needed while deterministic pattern cards and 7D synthesis cover creator decision-making).
 - **7D (Complete — `1149f2a`):** Persistent 3-signal Next Content Ideas & experiment hypotheses on `/opportunities`.
 - **7E (Complete — `447b5c8`):** Recommendation-to-Studio handoff, opt-in verified account learnings in Studio, Calendar planning mix & experiment visibility, and published post outcome evaluation.
-- **Recommended Next Stage:** Creator-First Pre-Launch UX Simplification (navigation consolidation, removing leaked technical/DB jargon, closing the manual publish → sync → link → outcome loop, and verifying the first live recommendation-backed post), followed by **Phase 9** deployment/backup hardening. **Phase 8** remains Not Started and unnecessary for initial daily solo-creator use.
+- **Current Next Stage (9D):** Provision dedicated production Neon PostgreSQL database/branch, run dry-run + import from an isolated copy of `prisma/dev.db` (`scripts/migrate-sqlite-to-postgres.ts --verify-tokens`), link Vercel (`main` → Production, separate Preview DB), configure production env vars (`DATABASE_URL`, `DIRECT_URL`, `TOKEN_ENCRYPTION_KEY`, `OWNER_USERNAME`, `OWNER_PASSWORD_HASH`, `AUTH_SESSION_SECRET`, `APP_BASE_URL`, Gemini & Meta credentials), update Meta OAuth Redirect URI, and run post-deploy smoke checks. **Phase 8** remains Not Started.

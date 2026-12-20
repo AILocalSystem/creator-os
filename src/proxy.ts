@@ -1,6 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { env } from "@/lib/env";
 import { isOwnerAuthEnforced } from "@/lib/auth/guard";
+import { verifyOwnerUsername } from "@/lib/auth/password";
 import { OWNER_SESSION_COOKIE, verifySessionToken } from "@/lib/auth/session";
 
 const PUBLIC_EXACT_PATHS = new Set([
@@ -33,8 +34,11 @@ export function proxy(request: NextRequest) {
 
   const token = request.cookies.get(OWNER_SESSION_COOKIE)?.value;
   const session = verifySessionToken(token, env.AUTH_SESSION_SECRET);
+  const configuredUser = env.OWNER_USERNAME?.trim();
+  const userMatches =
+    !configuredUser || (session !== null && verifyOwnerUsername(session.sub, configuredUser));
 
-  if (session) {
+  if (session && userMatches) {
     return NextResponse.next();
   }
 

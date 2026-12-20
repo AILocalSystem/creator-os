@@ -2,13 +2,14 @@
 
 import { useEffect, useRef, useState, type ComponentType } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   AtSign,
   BarChart3,
   CalendarDays,
   Clapperboard,
   Lightbulb,
+  LogOut,
   Menu,
   MessageSquare,
   Sun,
@@ -68,11 +69,25 @@ function BrandMark() {
 
 export function Nav() {
   const pathname = usePathname();
+  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
   const openButtonRef = useRef<HTMLButtonElement>(null);
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const drawerRef = useRef<HTMLElement>(null);
   const wasOpenRef = useRef(false);
+
+  async function handleSignOut() {
+    setSigningOut(true);
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } finally {
+      setMobileOpen(false);
+      router.push("/login");
+      router.refresh();
+      setSigningOut(false);
+    }
+  }
 
   useEffect(() => {
     if (!mobileOpen) {
@@ -122,6 +137,10 @@ export function Nav() {
       document.body.style.overflow = prevOverflow;
     };
   }, [mobileOpen]);
+
+  if (pathname === "/login") {
+    return null;
+  }
 
   return (
     <>
@@ -206,6 +225,17 @@ export function Nav() {
                 );
               })}
             </nav>
+            <div className="mt-auto pt-4 border-t border-border">
+              <button
+                type="button"
+                onClick={handleSignOut}
+                disabled={signingOut}
+                className="flex w-full items-center gap-2.5 min-h-10 px-3 py-2 rounded-lg text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+              >
+                <LogOut className="size-4 shrink-0" aria-hidden="true" />
+                <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+              </button>
+            </div>
           </aside>
         </div>
       )}
@@ -246,6 +276,17 @@ export function Nav() {
             );
           })}
         </nav>
+        <div className="mt-auto pt-4 border-t border-border">
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={signingOut}
+            className="flex w-full items-center gap-2.5 min-h-9 px-2.5 py-1.5 rounded-lg text-sm text-muted-foreground hover:bg-sidebar-accent hover:text-foreground transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-ring/50"
+          >
+            <LogOut className="size-4 shrink-0" aria-hidden="true" />
+            <span>{signingOut ? "Signing out..." : "Sign out"}</span>
+          </button>
+        </div>
       </aside>
     </>
   );

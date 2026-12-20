@@ -1,5 +1,6 @@
 import { cookies } from "next/headers";
-import { env, isStrictProductionRuntime } from "@/lib/env";
+import { env, isStrictProductionRuntime, isTestEnvironment } from "@/lib/env";
+import { verifyOwnerUsername } from "@/lib/auth/password";
 import {
   OWNER_SESSION_COOKIE,
   verifySessionToken,
@@ -22,21 +23,33 @@ export function isOwnerAuthEnforced(
   rawEnv: Record<string, string | undefined> = process.env
 ): boolean {
   if (isStrictProductionRuntime(rawEnv)) return true;
+  if (isTestEnvironment(rawEnv)) {
+    return Boolean(
+      rawEnv.OWNER_USERNAME?.trim() && rawEnv.OWNER_PASSWORD_HASH?.trim()
+    );
+  }
+  // Fail closed outside tests whenever any owner auth variable is configured.
   return Boolean(
-    rawEnv.OWNER_USERNAME?.trim() &&
-      rawEnv.OWNER_PASSWORD_HASH?.trim() &&
+    rawEnv.OWNER_USERNAME?.trim() ||
+      rawEnv.OWNER_PASSWORD_HASH?.trim() ||
       rawEnv.AUTH_SESSION_SECRET?.trim()
   );
 }
 
 /**
  * Returns the authenticated owner session from the incoming request cookie
- * (or `null` when missing/invalid/expired).
+ * (or `null` when missing/invalid/expired or username no longer matches).
  */
 export async function getOwnerSession(): Promise<OwnerSessionPayload | null> {
   const cookieStore = await cookies();
   const token = cookieStore.get(OWNER_SESSION_COOKIE)?.value;
-  return verifySessionToken(token, env.AUTH_SESSION_SECRET);
+  const session = verifySessionToken(token, env.AUTH_SESSION_SECRET);
+  if (!session) return null;
+  const configuredUser = env.OWNER_USERNAME?.trim();
+  if (configuredUser && !verifyOwnerUsername(session.sub, configuredUser)) {
+    return null;
+  }
+  return session;
 }
 
 /**

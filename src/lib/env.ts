@@ -131,9 +131,21 @@ export function validateProductionEnv(parsed: CreatorOsEnv): string[] {
     errors.push("OWNER_USERNAME is required in production.");
   }
   const passwordHash = parsed.OWNER_PASSWORD_HASH?.trim() ?? "";
+  const hashParts = passwordHash.split("$");
+  const validScryptFormat =
+    hashParts.length === 6 &&
+    hashParts[0] === "scrypt" &&
+    Number.isInteger(Number(hashParts[1])) &&
+    Number(hashParts[1]) >= 1024 &&
+    Number.isInteger(Number(hashParts[2])) &&
+    Number(hashParts[2]) >= 1 &&
+    Number.isInteger(Number(hashParts[3])) &&
+    Number(hashParts[3]) >= 1 &&
+    Boolean(hashParts[4]) &&
+    Boolean(hashParts[5]);
   if (!passwordHash) {
     errors.push("OWNER_PASSWORD_HASH is required in production.");
-  } else if (!passwordHash.startsWith("scrypt$")) {
+  } else if (!validScryptFormat) {
     errors.push(
       "OWNER_PASSWORD_HASH must be a valid scrypt hash generated with scripts/hash-owner-password.ts."
     );

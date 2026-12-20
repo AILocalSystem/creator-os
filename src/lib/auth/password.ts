@@ -1,4 +1,4 @@
-import { randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
+import { createHash, randomBytes, scryptSync, timingSafeEqual } from "node:crypto";
 
 // OWASP-aligned Node built-in scrypt parameters (zero native build dependencies).
 const SCRYPT_N = 16384;
@@ -63,11 +63,14 @@ export function verifyOwnerPassword(password: string, storedHash: string): boole
 }
 
 /**
- * Constant-time username comparison (case-insensitive after trimming).
+ * Constant-time username comparison using fixed-length SHA-256 digests so
+ * username length is never leaked via early return.
  */
 export function verifyOwnerUsername(candidate: string, expected: string): boolean {
-  const a = Buffer.from(candidate.trim().toLowerCase(), "utf8");
-  const b = Buffer.from(expected.trim().toLowerCase(), "utf8");
-  if (a.length === 0 || a.length !== b.length) return false;
+  const normCandidate = candidate.trim().toLowerCase();
+  const normExpected = expected.trim().toLowerCase();
+  if (!normExpected) return false;
+  const a = createHash("sha256").update(normCandidate, "utf8").digest();
+  const b = createHash("sha256").update(normExpected, "utf8").digest();
   return timingSafeEqual(a, b);
 }

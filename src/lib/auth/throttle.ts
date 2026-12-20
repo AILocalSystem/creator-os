@@ -1,5 +1,6 @@
-import { createHash } from "node:crypto";
+import { createHmac } from "node:crypto";
 import { db } from "@/lib/db";
+import { env } from "@/lib/env";
 
 const WINDOW_MS = 15 * 60 * 1000; // 15 minutes
 const LOCKOUT_MS = 15 * 60 * 1000; // 15 minutes
@@ -10,20 +11,26 @@ export interface ThrottleCheckResult {
   retryAfterSeconds: number;
 }
 
-/** Hashes client IP so raw IP addresses are never persisted in the database. */
+/** HMAC-hashes client IP so raw IP addresses are never persisted or reversible offline. */
 export function buildThrottleKey(clientIdentifier: string, scope = "owner-login"): string {
   const normalized = clientIdentifier.trim().toLowerCase() || "unknown";
-  return createHash("sha256").update(`${scope}:${normalized}`).digest("hex");
+  const keySecret = env.AUTH_SESSION_SECRET?.trim() || "unconfigured-throttle-key";
+  return createHmac("sha256", keySecret).update(`${scope}:${normalized}`).digest("hex");
 }
 
-/** Extracts the best-effort client IP from reverse-proxy headers. */
+/** Extracts the platform-verified client IP (prefers Vercel's edge header). */
 export function extractClientIp(request: Request): string {
+  const vercelIp = request.headers.get("x-vercel-forwarded-for")?.split(",")[0]?.trim();
+  if (vercelIp) return vercelIp;
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const parts = forwarded.split(",").map((p) => p.trim()).filter(Boolean);
+    // Use rightmost proxy-appended IP to avoid spoofed leading entries.
+    if (parts.length > 0) return parts[parts.length - 1];
   }
-  return request.headers.get("x-real-ip")?.trim() || "unknown";
+  return "unknown";
 }
 
 export async function checkLoginThrottle(
@@ -49,18 +56,21 @@ export async function recordFailedLoginAttempt(
   nowMs: number = Date.now()
 ): Promise<ThrottleCheckResult> {
   const now = new Date(nowMs);
-  const existing = await db.authThrottle.findUnique({ where: { key } });
+  const lockedUntil = await db.$transaction(async (tx) => {
+    const existing = await tx.authThrottle.findUnique({ where: { key } });
+    const windowExpired = !existing || nowMs - existing.windowStart.getTime() > WINDOW_MS;
+    const attempts = windowExpired ? 1 : existing.attempts + 1;
+    const windowStart = windowExpired ? now : existing.windowStart;
+    const nextLockedUntil =
+      attempts >= MAX_FAILED_ATTEMPTS ? new Date(nowMs + LOCKOUT_MS) : null;
 
-  const windowExpired = !existing || nowMs - existing.windowStart.getTime() > WINDOW_MS;
-  const attempts = windowExpired ? 1 : existing.attempts + 1;
-  const windowStart = windowExpired ? now : existing.windowStart;
-  const lockedUntil =
-    attempts >= MAX_FAILED_ATTEMPTS ? new Date(nowMs + LOCKOUT_MS) : null;
+    await tx.authThrottle.upsert({
+      where: { key },
+      create: { key, attempts, windowStart, lockedUntil: nextLockedUntil },
+      update: { attempts, windowStart, lockedUntil: nextLockedUntil },
+    });
 
-  await db.authThrottle.upsert({
-    where: { key },
-    create: { key, attempts, windowStart, lockedUntil },
-    update: { attempts, windowStart, lockedUntil },
+    return nextLockedUntil;
   });
 
   if (lockedUntil) {

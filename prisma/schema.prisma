@@ -1,16 +1,17 @@
-// Creator OS — unified data model (see spec §7)
-// ponytail: SQLite for zero-setup local dev; swap provider to "postgresql" + add
-// url from Postgres/Supabase when pgvector-based clustering (Phase 4+) is needed.
-// SQLite has no native enum type, so category/status fields are plain strings
-// validated by Zod at the application boundary (src/lib/enums.ts) instead.
+// Creator OS — unified data model (PostgreSQL / Neon production schema).
+// The legacy SQLite schema and migration history are preserved verbatim in
+// prisma/sqlite/ for historical reference and local backup compatibility.
+// Category/status fields remain plain strings validated by Zod at the
+// application boundary (src/lib/enums.ts) for portable schema parity.
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "sqlite"
-  url      = env("DATABASE_URL")
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
 }
 
 model Account {
@@ -573,4 +574,14 @@ model SystemLog {
   createdAt DateTime @default(now())
 
   @@index([category, createdAt])
+}
+
+// Persistent, serverless-safe rate-limit / lockout state for single-owner login
+// (Stage 9B). Keyed by SHA-256 hash of client IP / scope so raw IPs are not stored.
+model AuthThrottle {
+  key         String    @id
+  attempts    Int       @default(0)
+  windowStart DateTime  @default(now())
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
 }

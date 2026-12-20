@@ -60,10 +60,10 @@ test("buildCommentSearchWhere builds text, authorName, and authorUsername OR cla
   const where = buildCommentSearchWhere({ platform: "instagram", q: "@alice" });
   assert.equal(where.platform, "instagram");
   assert.deepEqual(where.OR, [
-    { text: { contains: "@alice" } },
-    { authorName: { contains: "@alice" } },
-    { authorUsername: { contains: "@alice" } },
-    { authorUsername: { contains: "alice" } },
+    { text: { contains: "@alice", mode: "insensitive" } },
+    { authorName: { contains: "@alice", mode: "insensitive" } },
+    { authorUsername: { contains: "@alice", mode: "insensitive" } },
+    { authorUsername: { contains: "alice", mode: "insensitive" } },
   ]);
 
   assert.deepEqual(buildCommentSearchWhere({ platform: "", q: "   " }), {});

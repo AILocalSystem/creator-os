@@ -1,18 +1,20 @@
-import path from "node:path";
 import { z } from "zod";
 
 const KNOWN_PLACEHOLDER_SECRETS = new Set([
   "replace-with-a-random-32-byte-hex-secret",
   "test-encryption-key-not-for-production",
   "ci-test-encryption-key-not-for-production-use",
+  "test-auth-session-secret-not-for-production",
+  "ci-test-auth-session-secret-not-for-production-use",
   "changeme",
   "secret",
 ]);
 
-const MIN_PRODUCTION_TOKEN_KEY_LENGTH = 32;
+const MIN_PRODUCTION_SECRET_LENGTH = 32;
 
 const envSchema = z.object({
   DATABASE_URL: z.string().min(1),
+  DIRECT_URL: z.string().optional(),
   // google (Gemini) is the active provider — see get-provider.ts. anthropic
   // stays supported (explicit/configurable) but isn't required for normal
   // operation.
@@ -41,11 +43,21 @@ const envSchema = z.object({
   INSTAGRAM_INITIAL_COMMENTS_LIMIT: z.coerce.number().int().positive().default(50),
   APP_BASE_URL: z.string().min(1).default("http://localhost:3000"),
   TOKEN_ENCRYPTION_KEY: z.string().optional(),
+  // Stage 9B single-owner authentication configuration.
+  OWNER_USERNAME: z.string().optional(),
+  OWNER_PASSWORD_HASH: z.string().optional(),
+  AUTH_SESSION_SECRET: z.string().optional(),
 });
 
 export type CreatorOsEnv = z.infer<typeof envSchema>;
 
-const TEST_DB_URL = "file:./test.db";
+const TEST_POSTGRES_FALLBACK_URL =
+  "postgresql://postgres:postgres@localhost:5432/creator_os_test";
+
+export function isPostgresUrl(databaseUrl: string): boolean {
+  const lower = databaseUrl.trim().toLowerCase();
+  return lower.startsWith("postgresql://") || lower.startsWith("postgres://");
+}
 
 export function isTestEnvironment(
   rawEnv: Record<string, string | undefined> = process.env,
@@ -76,50 +88,54 @@ export function isStrictProductionRuntime(
   );
 }
 
-function resolveSqliteFilePath(databaseUrl: string): string {
-  const withoutScheme = databaseUrl.slice("file:".length);
-  const pathPart = withoutScheme.split(/[?#]/)[0] ?? "";
-  return path.resolve(/* turbopackIgnore: true */ process.cwd(), "prisma", pathPart);
-}
-
-function isDevSqliteUrl(databaseUrl: string): boolean {
-  if (!databaseUrl.startsWith("file:")) return false;
-  return path.basename(resolveSqliteFilePath(databaseUrl)).toLowerCase() === "dev.db";
-}
-
-function isTestSqliteUrl(databaseUrl: string): boolean {
-  if (!databaseUrl.startsWith("file:")) return false;
-  return path.basename(resolveSqliteFilePath(databaseUrl)).toLowerCase() === "test.db";
+function validateSecret(
+  value: string | undefined,
+  name: string,
+  errors: string[]
+): void {
+  const trimmed = value?.trim() ?? "";
+  if (!trimmed) {
+    errors.push(`${name} is required in production.`);
+  } else if (KNOWN_PLACEHOLDER_SECRETS.has(trimmed.toLowerCase())) {
+    errors.push(`${name} cannot use a placeholder or test value in production.`);
+  } else if (trimmed.length < MIN_PRODUCTION_SECRET_LENGTH) {
+    errors.push(
+      `${name} must be at least ${MIN_PRODUCTION_SECRET_LENGTH} characters in production.`
+    );
+  }
 }
 
 /**
- * Validates production-only security, persistence, and HTTPS requirements
- * without ever echoing secret values in thrown errors.
+ * Validates production-only security, PostgreSQL persistence, owner auth,
+ * and HTTPS requirements without ever echoing secret values in thrown errors.
  */
 export function validateProductionEnv(parsed: CreatorOsEnv): string[] {
   const errors: string[] = [];
 
-  if (!parsed.DATABASE_URL.startsWith("file:")) {
+  if (!isPostgresUrl(parsed.DATABASE_URL)) {
     errors.push(
-      "DATABASE_URL must be a persistent SQLite file: URL in production (Option A1)."
+      "DATABASE_URL must be a valid postgresql:// or postgres:// URL in production."
     );
-  } else {
-    const dbTarget = parsed.DATABASE_URL.slice("file:".length).trim();
-    if (!dbTarget || dbTarget === ":memory:" || dbTarget.includes("mode=memory")) {
-      errors.push("DATABASE_URL cannot use an in-memory SQLite database in production.");
-    } else if (isTestSqliteUrl(parsed.DATABASE_URL)) {
-      errors.push("DATABASE_URL cannot point to test.db in production.");
-    }
   }
 
-  const tokenKey = parsed.TOKEN_ENCRYPTION_KEY?.trim() ?? "";
-  if (!tokenKey) {
-    errors.push("TOKEN_ENCRYPTION_KEY is required in production.");
-  } else if (KNOWN_PLACEHOLDER_SECRETS.has(tokenKey.toLowerCase())) {
-    errors.push("TOKEN_ENCRYPTION_KEY cannot use a placeholder or test value in production.");
-  } else if (tokenKey.length < MIN_PRODUCTION_TOKEN_KEY_LENGTH) {
+  if (parsed.DIRECT_URL?.trim() && !isPostgresUrl(parsed.DIRECT_URL)) {
     errors.push(
-      `TOKEN_ENCRYPTION_KEY must be at least ${MIN_PRODUCTION_TOKEN_KEY_LENGTH} characters in production.`
+      "DIRECT_URL must be a valid postgresql:// or postgres:// URL when provided."
+    );
+  }
+
+  validateSecret(parsed.TOKEN_ENCRYPTION_KEY, "TOKEN_ENCRYPTION_KEY", errors);
+  validateSecret(parsed.AUTH_SESSION_SECRET, "AUTH_SESSION_SECRET", errors);
+
+  if (!parsed.OWNER_USERNAME?.trim()) {
+    errors.push("OWNER_USERNAME is required in production.");
+  }
+  const passwordHash = parsed.OWNER_PASSWORD_HASH?.trim() ?? "";
+  if (!passwordHash) {
+    errors.push("OWNER_PASSWORD_HASH is required in production.");
+  } else if (!passwordHash.startsWith("scrypt$")) {
+    errors.push(
+      "OWNER_PASSWORD_HASH must be a valid scrypt hash generated with scripts/hash-owner-password.ts."
     );
   }
 
@@ -163,17 +179,32 @@ export function parseEnv(
 ): CreatorOsEnv {
   const argv = options.argv ?? process.argv;
   const inTest = isTestEnvironment(rawEnv, argv);
+  const inBuild = isNextBuildPhase(rawEnv);
   const normalizedRaw = inTest
     ? {
         ...rawEnv,
         DATABASE_URL:
-          !rawEnv.DATABASE_URL || isDevSqliteUrl(rawEnv.DATABASE_URL)
-            ? TEST_DB_URL
-            : rawEnv.DATABASE_URL,
+          rawEnv.TEST_DATABASE_URL ||
+          (rawEnv.DATABASE_URL && isPostgresUrl(rawEnv.DATABASE_URL)
+            ? rawEnv.DATABASE_URL
+            : TEST_POSTGRES_FALLBACK_URL),
+        DIRECT_URL:
+          rawEnv.TEST_DIRECT_URL ||
+          rawEnv.DIRECT_URL ||
+          rawEnv.TEST_DATABASE_URL ||
+          TEST_POSTGRES_FALLBACK_URL,
         TOKEN_ENCRYPTION_KEY:
           rawEnv.TOKEN_ENCRYPTION_KEY || "test-encryption-key-not-for-production",
+        AUTH_SESSION_SECRET:
+          rawEnv.AUTH_SESSION_SECRET || "test-auth-session-secret-not-for-production",
       }
-    : rawEnv;
+    : inBuild && (!rawEnv.DATABASE_URL || !isPostgresUrl(rawEnv.DATABASE_URL))
+      ? {
+          ...rawEnv,
+          DATABASE_URL: TEST_POSTGRES_FALLBACK_URL,
+          DIRECT_URL: rawEnv.DIRECT_URL || TEST_POSTGRES_FALLBACK_URL,
+        }
+      : rawEnv;
 
   const parsed = envSchema.parse(normalizedRaw);
   const strictProduction =
@@ -193,18 +224,6 @@ export function parseEnv(
 
 export const env = parseEnv(process.env);
 
-// Prisma Client resolves relative "file:" SQLite URLs against the generated
-// client's own folder (node_modules/.prisma/client) by default — a known
-// Prisma gotcha. The Prisma CLI (migrate/generate), on the other hand,
-// resolves the same relative URL against schema.prisma's own directory
-// (prisma/). To keep both pointed at the exact same physical file, this
-// mirrors the CLI's convention rather than using cwd directly.
 export function resolveDatabaseUrl(): string {
-  let databaseUrl = env.DATABASE_URL;
-  if (isTestEnvironment() && isDevSqliteUrl(databaseUrl)) {
-    databaseUrl = TEST_DB_URL;
-  }
-  if (!databaseUrl.startsWith("file:")) return databaseUrl;
-  return "file:" + resolveSqliteFilePath(databaseUrl);
+  return env.DATABASE_URL;
 }
-

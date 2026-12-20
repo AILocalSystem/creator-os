@@ -1,5 +1,6 @@
 "use server";
 
+import { requireOwnerSession } from "@/lib/auth/guard";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerDataScope } from "@/lib/accounts/server-scope";
@@ -79,6 +80,7 @@ function revalidateStudioPaths(masterContentId?: string) {
 export async function planMasterContentAction(
   input: z.input<typeof PlanMasterContentSchema>
 ): Promise<PlanMasterContentResult> {
+  await requireOwnerSession();
   const parsed = PlanMasterContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -110,6 +112,7 @@ export async function planMasterContentAction(
 export async function unscheduleMasterContentAction(
   input: z.input<typeof UnscheduleMasterContentSchema>
 ): Promise<UnscheduleMasterContentResult> {
+  await requireOwnerSession();
   const parsed = UnscheduleMasterContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -134,6 +137,7 @@ export async function unscheduleMasterContentAction(
 export async function rejectMasterContentAction(
   input: z.input<typeof RejectMasterContentSchema>
 ): Promise<RejectOrRestoreMasterContentResult> {
+  await requireOwnerSession();
   const parsed = RejectMasterContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -158,6 +162,7 @@ export async function rejectMasterContentAction(
 export async function restoreMasterContentAction(
   input: z.input<typeof RestoreMasterContentSchema>
 ): Promise<RejectOrRestoreMasterContentResult> {
+  await requireOwnerSession();
   const parsed = RestoreMasterContentSchema.safeParse(input);
   if (!parsed.success) {
     return {
@@ -181,6 +186,7 @@ export async function restoreMasterContentAction(
 export async function createQuickCalendarIdeaAction(
   input: z.input<typeof CreateQuickCalendarIdeaSchema>
 ): Promise<CreateQuickCalendarIdeaResult> {
+  await requireOwnerSession();
   const parsed = CreateQuickCalendarIdeaSchema.safeParse(input);
   if (!parsed.success) {
     return {
